@@ -77,7 +77,7 @@ def generate_video(story_type=None, voice="女声-温柔", num_images=3):
     # 步骤6: 合成视频
     print("\n【步骤 6/6】合成视频...")
     video_composer = VideoComposer()
-    video_composer.compose(images, paths['audio'], paths['video'])
+    video_composer.compose(images, paths['audio'], paths['video'], paths['subtitle'])
     
     # 完成
     print("\n" + "=" * 60)

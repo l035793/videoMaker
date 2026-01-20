@@ -4,6 +4,7 @@
 
 import requests
 import os
+import time
 from abc import ABC, abstractmethod
 from PIL import Image, ImageDraw, ImageFont
 from config import IMAGE_SERVICE, IMAGE_CONFIG
@@ -24,7 +25,7 @@ class PollinationsAI(ImageGeneratorBase):
     def __init__(self):
         self.config = IMAGE_CONFIG["pollinations"]
     
-    def generate_image(self, prompt, output_path):
+    def generate_image(self, prompt, output_path, max_retries=3):
         url = f"{self.config['api_url']}{requests.utils.quote(prompt)}"
         params = {
             "width": self.config["width"],
@@ -32,15 +33,20 @@ class PollinationsAI(ImageGeneratorBase):
             "nologo": "true"
         }
         
-        try:
-            response = requests.get(url, params=params, timeout=30)
-            if response.status_code == 200:
-                os.makedirs(os.path.dirname(output_path), exist_ok=True)
-                with open(output_path, 'wb') as f:
-                    f.write(response.content)
-                return output_path
-        except Exception as e:
-            print(f"❌ 生成失败: {str(e)[:50]}")
+        for attempt in range(max_retries):
+            try:
+                response = requests.get(url, params=params, timeout=30)
+                if response.status_code == 200:
+                    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+                    with open(output_path, 'wb') as f:
+                        f.write(response.content)
+                    return output_path
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    print(f"⚠️  第 {attempt + 1} 次失败，{2} 秒后重试...")
+                    time.sleep(2)
+                else:
+                    print(f"❌ 生成失败: {str(e)[:50]}")
         return None
     
     def generate_simple_cover(self, title, keywords, output_path):
