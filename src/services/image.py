@@ -89,16 +89,17 @@ class PollinationsAI(ImageGeneratorBase):
                 return output_path
                 
             except requests.RequestException as e:
-                logger.warning(f"⚠️  第 {attempt + 1} 次请求失败: {e}")
+                logger.warning(f"⚠️  Pollinations 第 {attempt + 1} 次请求失败: {e}")
                 if attempt < max_retries - 1:
                     time.sleep(RETRY_DELAY)
                 else:
-                    logger.error(f"❌ 图片生成失败，已重试 {max_retries} 次")
+                    logger.error(f"❌ Pollinations 图片生成失败，已重试 {max_retries} 次")
             except Exception as e:
-                logger.error(f"❌ 图片生成异常: {e}")
+                logger.error(f"❌ Pollinations 图片生成异常: {e}")
                 if attempt == max_retries - 1:
-                    raise ImageGenerationError(f"图片生成失败: {e}")
+                    raise ImageGenerationError(f"Pollinations 图片生成失败: {e}")
         
+        logger.warning("⚠️  Pollinations 所有尝试均失败")
         return None
     
     def generate_images_parallel(self, prompts, output_dir, max_workers=DEFAULT_PARALLEL_WORKERS):
@@ -216,10 +217,11 @@ class CraiyonAI(ImageGeneratorBase):
                 logger.info(f"✅ Craiyon 图片生成成功")
                 return output_path
             else:
+                logger.error("❌ Craiyon 返回数据为空")
                 raise ImageGenerationError("Craiyon 返回数据为空")
                 
         except Exception as e:
-            logger.warning(f"⚠️  Craiyon 生成失败: {e}")
+            logger.error(f"❌ Craiyon 生成失败: {e}")
             return None
 
 
@@ -272,7 +274,7 @@ class UnsplashAPI(ImageGeneratorBase):
             return output_path
             
         except Exception as e:
-            logger.warning(f"⚠️  Unsplash 获取失败: {e}")
+            logger.error(f"❌ Unsplash 获取失败: {e}")
             return None
 
 
@@ -356,20 +358,26 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
         if not prompt or not prompt.strip():
             raise ValidationError("提示词不能为空")
         
+        logger.info(f"🎨 开始生成图片: {prompt[:50]}...")
+        
         # 依次尝试每个 API
         for api_name, api in self.apis:
             try:
-                logger.info(f"尝试使用 {api_name} 生成图片...")
+                logger.info(f"📡 尝试使用 {api_name} API...")
                 result = api.generate_image(prompt, output_path, max_retries=1)
                 if result:
-                    logger.info(f"✅ {api_name} 生成成功")
+                    logger.info(f"✅ {api_name} 生成成功！")
                     return result
+                else:
+                    logger.warning(f"❌ {api_name} 返回失败，尝试下一个 API")
             except Exception as e:
-                logger.warning(f"⚠️  {api_name} 失败: {e}")
+                logger.error(f"❌ {api_name} 异常: {e}")
+                logger.info(f"🔄 切换到下一个 API...")
                 continue
         
         # 所有 API 都失败，使用备用方案
-        logger.warning("所有 API 都失败，使用备用文字封面")
+        logger.warning("⚠️  所有图片 API 均失败")
+        logger.info("🎯 使用备用文字封面")
         return self.generate_simple_cover("场景", prompt[:20], output_path)
     
     def generate_images_parallel(self, prompts, output_dir, max_workers=DEFAULT_PARALLEL_WORKERS):
