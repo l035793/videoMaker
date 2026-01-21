@@ -13,14 +13,14 @@ tts:
 
 # 图片生成配置
 image:
-  service: multi  # 可选: pollinations, craiyon, unsplash, huggingface, multi (推荐multi，自动降级)
+  service: multi  # 可选: pollinations, craiyon, unsplash, multi (推荐multi，自动降级)
   api_url: https://image.pollinations.ai/prompt/
   width: 1080
   height: 1920
   cache_enabled: true
   parallel_workers: 3
-  # multi 模式会依次尝试: Pollinations -> HuggingFace -> Craiyon -> Unsplash -> 文字封面
-  # huggingface_api_key: hf_xxxxxxxxxx  # 可选，设置后会使用 Hugging Face API
+  # multi 模式会依次尝试: Pollinations -> Craiyon -> Unsplash -> 文字封面
+  # 注意: HuggingFace 免费 API 暂不可用，已禁用
 
 # 视频配置
 video:

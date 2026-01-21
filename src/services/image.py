@@ -344,7 +344,7 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
     def __init__(self):
         self.apis = [
             ("Pollinations", PollinationsAI()),
-            ("HuggingFace", HuggingFaceAPI()),
+            # ("HuggingFace", HuggingFaceAPI()),  # 暂时禁用：免费 API 不可用
             ("Craiyon", CraiyonAI()),
             ("Unsplash", UnsplashAPI())
         ]
