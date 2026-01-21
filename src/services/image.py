@@ -281,7 +281,8 @@ class HuggingFaceAPI(ImageGeneratorBase):
     
     def __init__(self, api_key=None):
         self.api_key = api_key or os.getenv("HUGGINGFACE_API_KEY")
-        self.api_url = "https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0"
+        # 使用 CompVis 的原始模型
+        self.api_url = "https://api-inference.huggingface.co/models/CompVis/stable-diffusion-v1-4"
         self.cache_dir = CACHE_DIR
         os.makedirs(self.cache_dir, exist_ok=True)
         
