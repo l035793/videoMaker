@@ -1,7 +1,104 @@
 import json
 import random
 import sys
+import re
 from typing import Optional
+
+
+# 常用中文名字库
+CHINESE_NAMES = {
+    "female": ["秀英", "桂兰", "淑珍", "秀兰", "丽华", "凤英", "秀芳", "桂英", "淑英", "玉兰"],
+    "male": ["建国", "建军", "志强", "志刚", "国强", "国庆", "建华", "建平", "志明", "志伟", "国栋", "建伟"],
+    "young_female": ["小雨", "小雪", "晓婷", "晓丽", "雨婷", "雨欣", "欣怡", "欣然", "思琪", "思雨"],
+    "young_male": ["小明", "小强", "晓东", "晓峰", "志远", "志豪", "俊杰", "俊宇", "浩然", "浩宇", "子轩", "宇轩"]
+}
+
+# 常用地名
+CHINESE_PLACES = ["北京", "上海", "广州", "深圳", "杭州", "成都", "重庆", "武汉", "西安", "南京"]
+
+
+def replace_placeholders(content: str) -> str:
+    """
+    替换故事中的占位符为真实的名字和地点
+    
+    Args:
+        content: 包含占位符的故事内容
+        
+    Returns:
+        替换后的故事内容
+    """
+    # 生成随机名字（避免重复）
+    used_names = set()
+    
+    def get_unique_name(name_type: str = "female") -> str:
+        """获取不重复的名字"""
+        available_names = [n for n in CHINESE_NAMES.get(name_type, CHINESE_NAMES["female"]) if n not in used_names]
+        if not available_names:
+            # 如果所有名字都用完了，重置
+            used_names.clear()
+            available_names = CHINESE_NAMES.get(name_type, CHINESE_NAMES["female"])
+        name = random.choice(available_names)
+        used_names.add(name)
+        return name
+    
+    # 替换名字占位符
+    name_pattern = re.compile(r'\[NAME_(\d+)\]')
+    name_matches = name_pattern.findall(content)
+    name_map = {}
+    
+    for i, match in enumerate(sorted(set(name_matches))):
+        # 根据序号选择名字类型
+        match_num = int(match)
+        if match_num == 1:
+            # 主角通常是中老年女性
+            name_type = "female"
+        elif match_num == 2:
+            # 第二个角色根据内容判断
+            if "婆婆" in content or "女儿" in content or "母亲" in content or "妈妈" in content:
+                name_type = "female"
+            elif "儿子" in content or "老伴" in content or "父亲" in content or "爸爸" in content:
+                name_type = "male"
+            else:
+                name_type = random.choice(["female", "male"])
+        elif match_num == 3:
+            # 第三个角色（儿子、老公、男朋友等）
+            if "儿子" in content or "老公" in content or "丈夫" in content or "男朋友" in content:
+                name_type = "male"
+            elif "女儿" in content or "老婆" in content or "妻子" in content or "女朋友" in content:
+                name_type = "female"
+            else:
+                name_type = random.choice(["female", "male"])
+        elif match_num == 4:
+            # 第四个角色
+            name_type = random.choice(["female", "male"])
+        else:
+            # 其他角色随机
+            name_type = random.choice(["female", "male"])
+        
+        name_map[f"[NAME_{match}]"] = get_unique_name(name_type)
+    
+    # 替换地点占位符
+    place_pattern = re.compile(r'\[PLACE_(\d+)\]')
+    place_matches = place_pattern.findall(content)
+    place_map = {}
+    
+    used_places = set()
+    for match in set(place_matches):
+        available_places = [p for p in CHINESE_PLACES if p not in used_places]
+        if not available_places:
+            available_places = CHINESE_PLACES
+        place = random.choice(available_places)
+        used_places.add(place)
+        place_map[f"[PLACE_{match}]"] = place
+    
+    # 执行替换
+    result = content
+    for placeholder, value in name_map.items():
+        result = result.replace(placeholder, value)
+    for placeholder, value in place_map.items():
+        result = result.replace(placeholder, value)
+    
+    return result
 
 
 STORY_TYPES = {
@@ -125,15 +222,21 @@ def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = N
     """
     # 如果提供了关键字，生成自定义故事
     if keywords:
-        return generate_story_from_keywords(keywords, story_type)
-    
-    # 否则从预设模板中随机选择
-    if story_type and story_type in STORY_TYPES:
-        stories = STORY_TYPES[story_type]
+        story = generate_story_from_keywords(keywords, story_type)
     else:
-        stories = [story for stories_list in STORY_TYPES.values() for story in stories_list]
+        # 否则从预设模板中随机选择
+        if story_type and story_type in STORY_TYPES:
+            stories = STORY_TYPES[story_type]
+        else:
+            stories = [story for stories_list in STORY_TYPES.values() for story in stories_list]
+        
+        story = random.choice(stories)
     
-    return random.choice(stories)
+    # 替换占位符
+    story["content"] = replace_placeholders(story["content"])
+    story["title"] = replace_placeholders(story["title"])
+    
+    return story
 
 
 def generate_story_from_keywords(keywords: str, story_type: Optional[str] = None) -> dict:
