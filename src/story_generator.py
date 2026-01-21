@@ -266,6 +266,46 @@ STORY_TYPES = {
 三只小猪高兴地唱起歌来。老大和老二也明白了，做事不能偷懒，要认真才能做好。""",
             "keywords": "农场, 三只小猪, 房子, 大灰狼, 童话风格"
         }
+    ],
+    "少儿英语": [
+        {
+            "title": "Hello, My Name is Lily",
+            "content": """Hello! 你好！My name is Lily. 我叫莉莉。I am 5 years old. 我五岁了。
+
+Today is a sunny day. 今天是晴天。I go to the park with my mom. 我和妈妈去公园。
+
+In the park, I see a dog. 在公园里，我看到一只狗。The dog is big and brown. 这只狗又大又棕色。I say "Hello, dog!" 我说"你好，狗狗！"
+
+The dog wags its tail. 狗狗摇尾巴。It is very friendly. 它很友好。I pet the dog. 我摸摸狗狗。The dog is happy. 狗狗很开心。
+
+Then I see a cat. 然后我看到一只猫。The cat is small and white. 这只猫又小又白。I say "Hello, cat!" 我说"你好，猫咪！"
+
+The cat says "Meow!" 猫咪说"喵！"I like the cat. 我喜欢猫咪。
+
+Mom says "Time to go home." 妈妈说"该回家了。"I say "Goodbye, dog! Goodbye, cat!" 我说"再见，狗狗！再见，猫咪！"
+
+I had a great day! 我度过了美好的一天！""",
+            "keywords": "公园, 小女孩, 动物, 英语学习"
+        },
+        {
+            "title": "Colors and Shapes",
+            "content": """Look! 看！This is a red apple. 这是一个红色的苹果。Red, red, red! 红色，红色，红色！
+
+This is a blue ball. 这是一个蓝色的球。Blue, blue, blue! 蓝色，蓝色，蓝色！The ball is round. 球是圆的。
+
+This is a yellow banana. 这是一个黄色的香蕉。Yellow, yellow, yellow! 黄色，黄色，黄色！
+
+This is a green tree. 这是一棵绿色的树。Green, green, green! 绿色，绿色，绿色！The tree is tall. 树很高。
+
+This is an orange. 这是一个橙子。It is orange! 它是橙色的！Orange, orange, orange! 橙色，橙色，橙色！The orange is round. 橙子是圆的。
+
+This is a purple grape. 这是一颗紫色的葡萄。Purple, purple, purple! 紫色，紫色，紫色！The grape is small. 葡萄很小。
+
+I love colors! 我爱颜色！Red, blue, yellow, green, orange, purple! 红色，蓝色，黄色，绿色，橙色，紫色！
+
+Colors make the world beautiful! 颜色让世界变得美丽！""",
+            "keywords": "颜色, 形状, 水果, 英语学习"
+        }
     ]
 }
 
@@ -324,6 +364,8 @@ def generate_story_from_keywords(keywords: str, story_type: Optional[str] = None
         title, content = generate_neighbor_story(keyword_list)
     elif story_type == "童话故事":
         title, content = generate_fairy_tale_story(keyword_list)
+    elif story_type == "少儿英语":
+        title, content = generate_english_story(keyword_list)
     else:
         # 智能判断故事类型
         title, content = smart_generate_story(keyword_list, story_type)
@@ -512,6 +554,32 @@ def generate_fairy_tale_story(keywords: list) -> tuple:
 经过努力和智慧，{main_keyword}终于{keywords[2] if len(keywords) > 2 else '克服了困难'}。
 
 从此以后，{main_keyword}过上了幸福快乐的生活。这个故事告诉我们，勇敢和智慧能帮助我们战胜一切困难。"""
+    
+    return title, content
+
+
+def generate_english_story(keywords: list) -> tuple:
+    """生成少儿英语故事"""
+    main_keyword = keywords[0] if keywords else "Lily"
+    
+    title = f"Hello, My Name is {main_keyword}"
+    
+    content = f"""Hello! 你好！My name is {main_keyword}. 我叫{main_keyword}。I am a happy child. 我是一个快乐的孩子。
+
+Today, I learn new words. 今天，我学习新单词。
+
+I see a {keywords[1] if len(keywords) > 1 else 'dog'}. 我看到一只{keywords[1] if len(keywords) > 1 else '狗'}。
+The {keywords[1] if len(keywords) > 1 else 'dog'} is cute. {keywords[1] if len(keywords) > 1 else '狗'}很可爱。
+I say "Hello!" 我说"你好！"
+
+I like to {keywords[2] if len(keywords) > 2 else 'play'}. 我喜欢{keywords[2] if len(keywords) > 2 else '玩'}。
+{keywords[2] if len(keywords) > 2 else 'Playing'} is fun! {keywords[2] if len(keywords) > 2 else '玩'}很有趣！
+
+I learn English every day. 我每天学英语。
+English is easy! 英语很简单！
+I love English! 我爱英语！
+
+Goodbye! 再见！See you tomorrow! 明天见！"""
     
     return title, content
 
