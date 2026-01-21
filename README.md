@@ -5,12 +5,13 @@
 ## 特性
 
 - 🎯 **智能文案生成** - 支持预设模板、关键字自定义、大模型生成
-- 🤖 **大模型集成** - 可选集成 OpenAI / 通义千问，生成更多样化故事
+- 🤖 **通义千问集成** - AI 生成多样化故事（有免费额度）
 - 🎙️ **文字转语音** - Edge TTS 免费高质量语音
-- 🎨 **多 API 图片生成** - Pollinations / Craiyon / Unsplash 自动降级
+- 🎨 **通义万相图片** - AI 生成高质量图片（首选，有免费额度）
+- 🔄 **多 API 降级** - 通义万相 / Unsplash / Craiyon / Pollinations 自动切换
 - 📝 **自动字幕** - 智能生成 SRT 字幕
 - 🎬 **视频合成** - 图片轮播 + 音频 + 字幕
-- 🚀 **性能优化** - 并行处理 + 智能缓存
+- 🚀 **性能优化** - 批量提交 + 并行处理 + 智能缓存
 - 📊 **进度显示** - 实时进度条
 - 💾 **断点续传** - 中断后可继续
 - ⚙️ **灵活配置** - YAML 配置文件
@@ -112,20 +113,48 @@ python3 run.py --resume output/20260121_123456_标题
 
 ```bash
 # 复制配置示例
-cp config.yaml.example config.yaml
+cp config/config.yaml.example config/config.yaml
 
-# 编辑配置
-vim config.yaml
+# 编辑配置（可选：配置通义千问 API Key）
+vim config/config.yaml
 
 # 使用配置运行
 python3 run.py
 ```
 
-## 配置说明
+### 配置通义千问（可选）
 
-### config.yaml 示例
+如需使用 AI 生成更多样化的故事和图片：
+
+1. 访问 https://dashscope.aliyun.com/
+2. 注册并开通 DashScope 服务（有免费额度）
+3. 获取 API Key
+4. 编辑 `config/config.yaml`：
 
 ```yaml
+story:
+  use_llm: true  # 启用 LLM
+  llm_service: qwen  # 使用通义千问
+  qwen_api_key: sk-你的密钥  # 填入 API Key
+```
+
+**优势**：
+- ✅ 同一个 API Key 支持故事生成（通义千问）和图片生成（通义万相）
+- ✅ 新用户有免费额度
+- ✅ 价格比 OpenAI 便宜
+- ✅ 国内访问稳定
+
+## 配置说明
+
+### config.yaml 完整示例
+
+```yaml
+# 故事生成配置
+story:
+  use_llm: false  # 是否使用大模型（需要 API Key）
+  llm_service: qwen  # 推荐通义千问（有免费额度）
+  qwen_api_key: sk-xxxxx  # 通义千问 API Key
+
 # TTS 配置
 tts:
   service: edge
@@ -133,13 +162,14 @@ tts:
 
 # 图片生成配置
 image:
+  service: multi  # 自动降级：通义万相 → Unsplash → Craiyon → Pollinations
   parallel_workers: 3  # 并发数
   cache_enabled: true  # 启用缓存
 
 # 视频配置
 video:
-  preset: faster       # 编码速度
-  threads: 4          # 线程数
+  preset: faster  # 编码速度
+  threads: 4  # 线程数
 ```
 
 ## 性能对比
@@ -176,13 +206,19 @@ makeMoney/
 │   ├── logger.py          # 日志系统
 │   ├── utils.py           # 工具函数
 │   └── services/          # 服务模块
+│       ├── llm.py         # LLM 故事生成
 │       ├── tts.py         # 语音生成
 │       ├── image.py       # 图片生成
 │       ├── video.py       # 视频合成
 │       └── subtitle.py    # 字幕生成
 ├── docs/                   # 文档
 │   ├── CODE_COMMENTS.md
-│   └── SUBTITLE_GUIDE.md
+│   ├── SUBTITLE_GUIDE.md
+│   └── LLM_GUIDE.md       # LLM 集成指南
+├── tests/                  # 测试脚本
+│   ├── test_architecture.py
+│   ├── test_qwen.py       # 通义千问测试
+│   └── test_wanx.py       # 通义万相测试
 ├── config/                 # 配置文件
 │   └── config.yaml.example
 ├── logs/                   # 日志目录
@@ -268,11 +304,12 @@ A: 关键字生成使用模板填充，适合快速生成。如需更高质量�
 ```yaml
 # config.yaml
 image:
-  service: multi  # 可选: pollinations, craiyon, unsplash, multi
+  service: multi  # 可选: qwen_wanx, pollinations, craiyon, unsplash, multi
 ```
 
-- **multi**: 自动降级（Unsplash → Craiyon → Pollinations → 文字封面）
-- **unsplash**: Unsplash（真实照片，推荐）
+- **multi**: 自动降级（通义万相 → Unsplash → Craiyon → Pollinations → 文字封面）
+- **qwen_wanx**: 通义万相（AI 生成，高质量，推荐）
+- **unsplash**: Unsplash（真实照片，快速）
 - **craiyon**: DALL-E Mini（AI 生成，较慢但稳定）
 - **pollinations**: Pollinations AI（AI 生成，可能有限制）
 
@@ -305,6 +342,32 @@ MIT License
 
 ### 2026-01-21
 
+### 2026-01-21
+
+#### 通义千问和通义万相集成
+- 🤖 集成通义千问 (Qwen) LLM 生成故事
+- 🎨 集成通义万相 (Wanx) AI 图片生成
+- ✅ 支持 LLM 自动降级到模板生成
+- 🔑 使用同一个 API Key（通义千问+万相）
+
+#### 图片生成优化
+- 🎨 通义万相作为首选图片 API（稳定、高质量）
+- ⚡ 批量提交任务后统一轮询，提升效率
+- 🔄 自动降级：通义万相 → Unsplash → Craiyon → Pollinations
+- 💾 优化缓存策略，支持断点续传
+
+#### LLM 集成
+- 🤖 支持通义千问和 OpenAI GPT-3.5
+- 🎯 优先使用通义千问（有免费额度）
+- 📝 从配置文件读取 API Key
+- 🎬 LLM 生成按场景分段，兼容现有流程
+
+#### 测试和文档
+- 🧪 添加通义千问 LLM 测试脚本
+- 🧪 添加通义万相图片生成测试脚本
+- 📚 创建 LLM 集成指南 (docs/LLM_GUIDE.md)
+- 📝 更新配置说明和使用文档
+
 #### Phase 1 架构优化
 - 🏗️ 创建统一异常体系（9个自定义异常类）
 - 🏗️ 创建常量管理模块（集中管理所有配置常量）
@@ -321,7 +384,7 @@ MIT License
 - ✨ 新增断点续传功能
 - ✨ 新增 YAML 配置支持
 
-#### 图片生成优化
+#### 早期图片生成优化
 - 🎨 集成多个免费图片 API（Pollinations / Craiyon / Unsplash）
 - 🔄 自动降级机制（API 失败自动切换）
 - 🛡️ Pollinations 超限检测（智能识别超限图片）
@@ -333,6 +396,7 @@ MIT License
 - 🚀 首次生成提升 2x（并行+缓存）
 - 🚀 缓存生成提升 14x
 - 🚀 图片生成提升 3x（并行处理）
+- ⚡ 批量提交优化节省 10-15 秒
 
 #### 代码质量
 - 🛡️ 全面异常处理和日志
