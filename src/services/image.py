@@ -276,12 +276,74 @@ class UnsplashAPI(ImageGeneratorBase):
             return None
 
 
+class HuggingFaceAPI(ImageGeneratorBase):
+    """Hugging Face Stable Diffusion API"""
+    
+    def __init__(self, api_key=None):
+        self.api_key = api_key or os.getenv("HUGGINGFACE_API_KEY")
+        self.api_url = "https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0"
+        self.cache_dir = CACHE_DIR
+        os.makedirs(self.cache_dir, exist_ok=True)
+        
+        if not self.api_key:
+            logger.warning("未设置 Hugging Face API Key，将跳过此 API")
+    
+    def _get_cache_path(self, prompt):
+        cache_key = hashlib.md5(prompt.encode()).hexdigest()
+        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
+    
+    def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
+        if not self.api_key:
+            return None
+            
+        if not prompt or not prompt.strip():
+            raise ValidationError("提示词不能为空")
+        
+        # 检查缓存
+        cache_path = self._get_cache_path(prompt)
+        if os.path.exists(cache_path):
+            logger.info(f"使用缓存图片: {prompt[:50]}...")
+            import shutil
+            shutil.copy(cache_path, output_path)
+            return output_path
+        
+        logger.info(f"Hugging Face 生成图片: {prompt[:50]}...")
+        
+        try:
+            headers = {"Authorization": f"Bearer {self.api_key}"}
+            payload = {"inputs": prompt}
+            
+            response = requests.post(
+                self.api_url,
+                headers=headers,
+                json=payload,
+                timeout=60
+            )
+            response.raise_for_status()
+            
+            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            with open(output_path, 'wb') as f:
+                f.write(response.content)
+            
+            # 保存到缓存
+            import shutil
+            shutil.copy(output_path, cache_path)
+            
+            logger.info(f"✅ Hugging Face 图片生成成功")
+            return output_path
+            
+        except Exception as e:
+            logger.warning(f"⚠️  Hugging Face 生成失败: {e}")
+            return None
+
+
 class MultiAPIImageGenerator(ImageGeneratorBase):
     """多 API 自动降级图片生成器"""
     
     def __init__(self):
         self.apis = [
             ("Pollinations", PollinationsAI()),
+            ("HuggingFace", HuggingFaceAPI()),
             ("Craiyon", CraiyonAI()),
             ("Unsplash", UnsplashAPI())
         ]
@@ -376,6 +438,8 @@ def get_image_service():
         return CraiyonAI()
     elif IMAGE_SERVICE == "unsplash":
         return UnsplashAPI()
+    elif IMAGE_SERVICE == "huggingface":
+        return HuggingFaceAPI()
     elif IMAGE_SERVICE == "multi":
         return MultiAPIImageGenerator()
     else:

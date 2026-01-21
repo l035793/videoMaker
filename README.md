@@ -6,7 +6,7 @@
 
 - 🎯 **智能文案生成** - 支持预设模板和关键字自定义
 - 🎙️ **文字转语音** - Edge TTS 免费高质量语音
-- 🎨 **多 API 图片生成** - Pollinations AI / Craiyon / Unsplash 自动降级
+- 🎨 **多 API 图片生成** - Pollinations / HuggingFace / Craiyon / Unsplash 自动降级
 - 📝 **自动字幕** - 智能生成 SRT 字幕
 - 🎬 **视频合成** - 图片轮播 + 音频 + 字幕
 - 🚀 **性能优化** - 并行处理 + 智能缓存
@@ -247,7 +247,7 @@ A: 关键字生成使用模板填充，适合快速生成。如需更高质量�
 ## 技术栈
 
 - **Edge TTS** - 免费文字转语音
-- **Pollinations AI / Craiyon / Unsplash** - 多 API 图片生成，自动降级
+- **Pollinations AI / HuggingFace / Craiyon / Unsplash** - 多 API 图片生成，自动降级
 - **MoviePy** - 视频处理
 - **Pillow** - 图片处理
 - **tqdm** - 进度条显示
@@ -267,13 +267,28 @@ A: 关键字生成使用模板填充，适合快速生成。如需更高质量�
 ```yaml
 # config.yaml
 image:
-  service: multi  # 可选: pollinations, craiyon, unsplash, multi
+  service: multi  # 可选: pollinations, huggingface, craiyon, unsplash, multi
+  # huggingface_api_key: hf_xxxxxxxxxx  # 可选
 ```
 
-- **multi**: 自动降级（Pollinations → Craiyon → Unsplash → 文字封面）
+- **multi**: 自动降级（Pollinations → HuggingFace → Craiyon → Unsplash → 文字封面）
 - **pollinations**: Pollinations AI（AI 生成，快速）
+- **huggingface**: Hugging Face Stable Diffusion（AI 生成，高质量，需 API key）
 - **craiyon**: DALL-E Mini（AI 生成，较慢但免费）
 - **unsplash**: Unsplash（真实照片）
+
+**设置 Hugging Face API Key**:
+
+```bash
+# 方式1: 环境变量
+export HUGGINGFACE_API_KEY=hf_xxxxxxxxxx
+
+# 方式2: config.yaml
+image:
+  huggingface_api_key: hf_xxxxxxxxxx
+```
+
+获取 API Key: https://huggingface.co/settings/tokens
 
 ### 调整性能参数
 
