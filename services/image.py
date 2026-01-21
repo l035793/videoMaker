@@ -5,9 +5,14 @@
 import requests
 import os
 import time
+import hashlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from abc import ABC, abstractmethod
 from PIL import Image, ImageDraw, ImageFont
 from config import IMAGE_SERVICE, IMAGE_CONFIG
+from logger import setup_logger
+
+logger = setup_logger()
 
 
 class ImageGeneratorBase(ABC):
@@ -24,8 +29,34 @@ class PollinationsAI(ImageGeneratorBase):
     
     def __init__(self):
         self.config = IMAGE_CONFIG["pollinations"]
+        self.cache_dir = "output/.cache/images"
+        os.makedirs(self.cache_dir, exist_ok=True)
+    
+    def _get_cache_key(self, prompt):
+        """生成缓存键"""
+        return hashlib.md5(prompt.encode()).hexdigest()
+    
+    def _get_cache_path(self, prompt):
+        """获取缓存路径"""
+        cache_key = self._get_cache_key(prompt)
+        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
     
     def generate_image(self, prompt, output_path, max_retries=3):
+        if not prompt or not prompt.strip():
+            raise ValueError("提示词不能为空")
+        
+        if not output_path:
+            raise ValueError("输出路径不能为空")
+        
+        # 检查缓存
+        cache_path = self._get_cache_path(prompt)
+        if os.path.exists(cache_path):
+            logger.info(f"使用缓存图片: {prompt[:50]}...")
+            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            import shutil
+            shutil.copy(cache_path, output_path)
+            return output_path
+        
         url = f"{self.config['api_url']}{requests.utils.quote(prompt)}"
         params = {
             "width": self.config["width"],
@@ -33,47 +64,101 @@ class PollinationsAI(ImageGeneratorBase):
             "nologo": "true"
         }
         
+        logger.info(f"开始生成图片: {prompt[:50]}...")
+        
         for attempt in range(max_retries):
             try:
                 response = requests.get(url, params=params, timeout=30)
-                if response.status_code == 200:
-                    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-                    with open(output_path, 'wb') as f:
-                        f.write(response.content)
-                    return output_path
-            except Exception as e:
+                response.raise_for_status()
+                
+                os.makedirs(os.path.dirname(output_path), exist_ok=True)
+                with open(output_path, 'wb') as f:
+                    f.write(response.content)
+                
+                if os.path.getsize(output_path) < 1000:
+                    raise RuntimeError("生成的图片文件过小，可能无效")
+                
+                # 保存到缓存
+                import shutil
+                shutil.copy(output_path, cache_path)
+                
+                logger.info(f"✅ 图片生成成功: {output_path}")
+                return output_path
+                
+            except requests.RequestException as e:
+                logger.warning(f"⚠️  第 {attempt + 1} 次请求失败: {e}")
                 if attempt < max_retries - 1:
-                    print(f"⚠️  第 {attempt + 1} 次失败，{2} 秒后重试...")
                     time.sleep(2)
                 else:
-                    print(f"❌ 生成失败: {str(e)[:50]}")
+                    logger.error(f"❌ 图片生成失败，已重试 {max_retries} 次")
+            except Exception as e:
+                logger.error(f"❌ 图片生成异常: {e}")
+                if attempt == max_retries - 1:
+                    raise
+        
         return None
+    
+    def generate_images_parallel(self, prompts, output_dir, max_workers=3):
+        """并行生成多张图片"""
+        logger.info(f"并行生成 {len(prompts)} 张图片，线程数: {max_workers}")
+        
+        results = []
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {}
+            for i, prompt in enumerate(prompts, 1):
+                output_path = os.path.join(output_dir, f"scene_{i}.jpg")
+                future = executor.submit(self.generate_image, prompt, output_path)
+                futures[future] = (i, prompt, output_path)
+            
+            for future in as_completed(futures):
+                i, prompt, output_path = futures[future]
+                try:
+                    result = future.result()
+                    if result:
+                        results.append(result)
+                        logger.info(f"✅ 图片 {i}/{len(prompts)} 完成")
+                    else:
+                        logger.warning(f"⚠️  图片 {i} 生成失败，使用备用方案")
+                        backup = self.generate_simple_cover(f"场景 {i}", f"场景 {i}", output_path)
+                        results.append(backup)
+                except Exception as e:
+                    logger.error(f"❌ 图片 {i} 异常: {e}")
+                    backup = self.generate_simple_cover(f"场景 {i}", f"场景 {i}", output_path)
+                    results.append(backup)
+        
+        return results
     
     def generate_simple_cover(self, title, keywords, output_path):
         """生成简单文字封面（备用）"""
-        img = Image.new('RGB', (1080, 1920), color=(50, 50, 80))
-        draw = ImageDraw.Draw(img)
-        
         try:
-            font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
-            font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
-        except:
-            font_title = ImageFont.load_default()
-            font_keywords = ImageFont.load_default()
-        
-        title_bbox = draw.textbbox((0, 0), title, font=font_title)
-        title_width = title_bbox[2] - title_bbox[0]
-        title_x = (1080 - title_width) // 2
-        draw.text((title_x, 800), title, fill=(255, 255, 255), font=font_title)
-        
-        keywords_bbox = draw.textbbox((0, 0), keywords, font=font_keywords)
-        keywords_width = keywords_bbox[2] - keywords_bbox[0]
-        keywords_x = (1080 - keywords_width) // 2
-        draw.text((keywords_x, 1000), keywords, fill=(200, 200, 200), font=font_keywords)
-        
-        os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        img.save(output_path)
-        return output_path
+            logger.info(f"生成备用文字封面: {title}")
+            img = Image.new('RGB', (1080, 1920), color=(50, 50, 80))
+            draw = ImageDraw.Draw(img)
+            
+            try:
+                font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
+                font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
+            except:
+                font_title = ImageFont.load_default()
+                font_keywords = ImageFont.load_default()
+            
+            title_bbox = draw.textbbox((0, 0), title, font=font_title)
+            title_width = title_bbox[2] - title_bbox[0]
+            title_x = (1080 - title_width) // 2
+            draw.text((title_x, 800), title, fill=(255, 255, 255), font=font_title)
+            
+            keywords_bbox = draw.textbbox((0, 0), keywords, font=font_keywords)
+            keywords_width = keywords_bbox[2] - keywords_bbox[0]
+            keywords_x = (1080 - keywords_width) // 2
+            draw.text((keywords_x, 1000), keywords, fill=(200, 200, 200), font=font_keywords)
+            
+            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            img.save(output_path)
+            logger.info(f"✅ 备用封面生成成功: {output_path}")
+            return output_path
+        except Exception as e:
+            logger.error(f"❌ 备用封面生成失败: {e}")
+            raise
 
 
 # 工厂函数

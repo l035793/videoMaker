@@ -3,3 +3,6 @@ edge-tts
 requests
 pillow
 moviepy
+tqdm
+pyyaml
+

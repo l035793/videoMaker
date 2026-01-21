@@ -1,0 +1,41 @@
+# 配置文件示例
+# 复制此文件为 config.yaml 并修改配置
+
+# TTS 配置
+tts:
+  service: edge  # 可选: edge, azure, aliyun
+  default_voice: 女声-温柔
+  voices:
+    女声-温柔: zh-CN-XiaoxiaoNeural
+    女声-亲切: zh-CN-XiaoyiNeural
+    男声-沉稳: zh-CN-YunxiNeural
+    男声-温和: zh-CN-YunjianNeural
+
+# 图片生成配置
+image:
+  service: pollinations  # 可选: pollinations, stable_diffusion
+  width: 1080
+  height: 1920
+  cache_enabled: true
+  parallel_workers: 3
+
+# 视频配置
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+  codec: libx264
+  audio_codec: aac
+  preset: faster  # ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow
+  threads: 4
+
+# 输出配置
+output:
+  base_dir: output
+  cache_dir: output/.cache
+
+# 默认参数
+defaults:
+  story_type: null  # null 表示随机
+  num_images: 3
+  voice: 女声-温柔

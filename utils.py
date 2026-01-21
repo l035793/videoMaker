@@ -5,36 +5,86 @@
 import os
 import re
 from datetime import datetime
+from typing import Dict
+from logger import setup_logger
+
+logger = setup_logger()
 
 
-def sanitize_filename(filename):
-    """清理文件名，移除非法字符"""
-    # 移除或替换非法字符
+def sanitize_filename(filename: str) -> str:
+    """
+    清理文件名，移除非法字符
+    
+    Args:
+        filename: 原始文件名
+        
+    Returns:
+        清理后的文件名
+        
+    Raises:
+        ValueError: 文件名为空或清理后为空
+    """
+    if not filename:
+        raise ValueError("文件名不能为空")
+    
     filename = re.sub(r'[<>:"/\\|?*]', '', filename)
-    # 限制长度
     if len(filename) > 50:
         filename = filename[:50]
+    
+    if not filename.strip():
+        raise ValueError("清理后的文件名为空")
+    
     return filename
 
 
-def create_project_dir(title):
-    """根据标题创建项目目录"""
-    from config import OUTPUT_BASE_DIR
+def create_project_dir(title: str) -> str:
+    """
+    根据标题创建项目目录
     
-    # 清理标题作为目录名
-    dir_name = sanitize_filename(title)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    project_dir = os.path.join(OUTPUT_BASE_DIR, f"{timestamp}_{dir_name}")
-    
-    # 创建目录结构
-    os.makedirs(project_dir, exist_ok=True)
-    os.makedirs(os.path.join(project_dir, "images"), exist_ok=True)
-    
-    return project_dir
+    Args:
+        title: 项目标题
+        
+    Returns:
+        项目目录路径
+        
+    Raises:
+        ValueError: 标题无效
+        OSError: 目录创建失败
+    """
+    try:
+        from config import OUTPUT_BASE_DIR
+        
+        dir_name = sanitize_filename(title)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        project_dir = os.path.join(OUTPUT_BASE_DIR, f"{timestamp}_{dir_name}")
+        
+        os.makedirs(project_dir, exist_ok=True)
+        os.makedirs(os.path.join(project_dir, "images"), exist_ok=True)
+        
+        logger.info(f"创建项目目录: {project_dir}")
+        return project_dir
+        
+    except Exception as e:
+        logger.error(f"创建项目目录失败: {e}")
+        raise
 
 
-def get_project_paths(project_dir):
-    """获取项目所有文件路径"""
+def get_project_paths(project_dir: str) -> Dict[str, str]:
+    """
+    获取项目所有文件路径
+    
+    Args:
+        project_dir: 项目目录路径
+        
+    Returns:
+        包含所有文件路径的字典
+        
+    Raises:
+        ValueError: 项目目录不存在
+    """
+    if not project_dir or not os.path.exists(project_dir):
+        raise ValueError(f"项目目录不存在: {project_dir}")
+    
     return {
         "story": os.path.join(project_dir, "story.json"),
         "audio": os.path.join(project_dir, "audio.mp3"),
