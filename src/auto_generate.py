@@ -16,24 +16,22 @@ from services.video import VideoComposer
 from utils import create_project_dir, get_project_paths
 from logger import setup_logger
 from config import VIDEO_CONFIG
+from exceptions import ValidationError, ResumeError
+from constants import STORY_TYPES, VOICE_TYPES, MIN_IMAGE_COUNT, MAX_IMAGE_COUNT
 
 logger = setup_logger()
-
-# 有效的配置
-VALID_STORY_TYPES = ["逆袭爽文", "温情感人", "悬疑反转", "邻里纠纷"]
-VALID_VOICES = ["女声-温柔", "女声-亲切", "男声-沉稳", "男声-温和"]
 
 
 def validate_params(story_type: Optional[str], voice: str, num_images: int) -> None:
     """验证参数"""
-    if story_type and story_type not in VALID_STORY_TYPES:
-        raise ValueError(f"无效的故事类型: {story_type}，可选: {', '.join(VALID_STORY_TYPES)}")
+    if story_type and story_type not in STORY_TYPES:
+        raise ValidationError(f"无效的故事类型: {story_type}，可选: {', '.join(STORY_TYPES)}")
     
-    if voice not in VALID_VOICES:
-        raise ValueError(f"无效的语音类型: {voice}，可选: {', '.join(VALID_VOICES)}")
+    if voice not in VOICE_TYPES:
+        raise ValidationError(f"无效的语音类型: {voice}，可选: {', '.join(VOICE_TYPES)}")
     
-    if not isinstance(num_images, int) or num_images < 1 or num_images > 10:
-        raise ValueError(f"图片数量必须在 1-10 之间，当前: {num_images}")
+    if not isinstance(num_images, int) or num_images < MIN_IMAGE_COUNT or num_images > MAX_IMAGE_COUNT:
+        raise ValidationError(f"图片数量必须在 {MIN_IMAGE_COUNT}-{MAX_IMAGE_COUNT} 之间，当前: {num_images}")
 
 
 def check_resume(project_dir: str) -> Dict[str, bool]:
@@ -209,8 +207,8 @@ def main():
                 print("  python3 auto_generate.py --resume <项目目录>")
                 print("  python3 auto_generate.py [选项] --ffmpeg-subtitle")
                 print("  python3 auto_generate.py [故事类型] --keywords <关键字>")
-                print(f"\n故事类型: {', '.join(VALID_STORY_TYPES)}")
-                print(f"语音类型: {', '.join(VALID_VOICES)}")
+                print(f"\n故事类型: {', '.join(STORY_TYPES)}")
+                print(f"语音类型: {', '.join(VOICE_TYPES)}")
                 print("图片数量: 1-10，默认 3 张")
                 print("\n选项:")
                 print("  --resume <目录>      断点续传")
@@ -232,10 +230,10 @@ def main():
             elif args[i] == "--keywords":
                 keywords = args[i + 1]
                 i += 2
-            elif i == 0 and args[i] in VALID_STORY_TYPES:
+            elif i == 0 and args[i] in STORY_TYPES:
                 story_type = args[i]
                 i += 1
-            elif i == 1 and args[i] in VALID_VOICES:
+            elif i == 1 and args[i] in VOICE_TYPES:
                 voice = args[i]
                 i += 1
             elif i == 2:

@@ -8,6 +8,8 @@ import subprocess
 from typing import List, Optional
 from config import VIDEO_CONFIG
 from logger import setup_logger
+from exceptions import VideoCompositionError, ValidationError
+from constants import VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS
 
 logger = setup_logger()
 
@@ -38,13 +40,13 @@ class VideoComposer:
             RuntimeError: 视频生成失败
         """
         if not image_paths:
-            raise ValueError("图片列表不能为空")
+            raise ValidationError("图片列表不能为空")
         
         if not audio_path or not os.path.exists(audio_path):
-            raise ValueError(f"音频文件不存在: {audio_path}")
+            raise ValidationError(f"音频文件不存在: {audio_path}")
         
         if not output_path:
-            raise ValueError("输出路径不能为空")
+            raise ValidationError("输出路径不能为空")
         
         logger.info("🎬 开始合成视频...")
         
@@ -64,7 +66,7 @@ class VideoComposer:
             # 验证图片文件
             valid_images = [img for img in image_paths if os.path.exists(img)]
             if not valid_images:
-                raise ValueError("没有有效的图片文件")
+                raise ValidationError("没有有效的图片文件")
             
             num_images = len(valid_images)
             time_per_image = duration / num_images
@@ -82,7 +84,7 @@ class VideoComposer:
                     logger.warning(f"⚠️  图片 {img_path} 处理失败: {e}")
             
             if not clips:
-                raise RuntimeError("没有成功处理的图片片段")
+                raise VideoCompositionError("没有成功处理的图片片段")
             
             # 拼接并添加音频
             video = moviepy.concatenate_videoclips(clips, method="compose")
@@ -106,14 +108,16 @@ class VideoComposer:
                 self._render_video(video, output_path)
             
             if not os.path.exists(output_path):
-                raise RuntimeError("视频文件生成失败")
+                raise VideoCompositionError("视频文件生成失败")
             
             logger.info(f"✅ 视频生成成功: {output_path}")
             return output_path
             
+        except (ValidationError, VideoCompositionError):
+            raise
         except Exception as e:
             logger.error(f"❌ 视频合成失败: {e}")
-            raise
+            raise VideoCompositionError(f"视频合成失败: {e}")
         finally:
             if audio:
                 audio.close()
@@ -159,7 +163,7 @@ class VideoComposer:
             subprocess.run(['ffmpeg', '-version'], capture_output=True, check=True)
         except (subprocess.CalledProcessError, FileNotFoundError):
             logger.error("❌ ffmpeg 未安装，请安装后使用此功能")
-            raise RuntimeError("ffmpeg 未安装")
+            raise VideoCompositionError("ffmpeg 未安装")
         
         # 使用绝对路径
         subtitle_path_abs = os.path.abspath(subtitle_path)
@@ -179,7 +183,7 @@ class VideoComposer:
             logger.info("✅ 字幕烧录成功")
         except subprocess.CalledProcessError as e:
             logger.error(f"❌ ffmpeg 烧录失败: {e.stderr}")
-            raise RuntimeError(f"字幕烧录失败")
+            raise VideoCompositionError(f"字幕烧录失败")
     
     def _render_video_without_subtitle(self, video, output_path: str):
         """渲染无字幕视频（用于 ffmpeg 方案）"""

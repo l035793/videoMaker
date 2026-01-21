@@ -6,6 +6,8 @@ import re
 import os
 from typing import Optional
 from logger import setup_logger
+from exceptions import SubtitleGenerationError, ValidationError
+from constants import SUBTITLE_CHARS_PER_SECOND
 
 logger = setup_logger()
 
@@ -30,10 +32,10 @@ class SubtitleGenerator:
             RuntimeError: 字幕生成失败
         """
         if not text or not text.strip():
-            raise ValueError("文本内容不能为空")
+            raise ValidationError("文本内容不能为空")
         
         if not output_path:
-            raise ValueError("输出路径不能为空")
+            raise ValidationError("输出路径不能为空")
         
         try:
             logger.info("开始生成字幕...")
@@ -42,13 +44,13 @@ class SubtitleGenerator:
             sentences = [s.strip() for s in sentences if s.strip()]
             
             if not sentences:
-                raise ValueError("没有有效的句子可生成字幕")
+                raise ValidationError("没有有效的句子可生成字幕")
             
             if audio_duration:
                 time_per_sentence = audio_duration / len(sentences)
             else:
                 total_chars = sum(len(s) for s in sentences)
-                audio_duration = total_chars / 4
+                audio_duration = total_chars / SUBTITLE_CHARS_PER_SECOND
                 time_per_sentence = audio_duration / len(sentences)
             
             srt_content = []
@@ -73,14 +75,16 @@ class SubtitleGenerator:
                 f.write("\n".join(srt_content))
             
             if not os.path.exists(output_path):
-                raise RuntimeError("字幕文件生成失败")
+                raise SubtitleGenerationError("字幕文件生成失败")
             
             logger.info(f"✅ 字幕生成成功: {output_path} ({len(sentences)} 条)")
             return output_path
             
+        except (ValidationError, SubtitleGenerationError):
+            raise
         except Exception as e:
             logger.error(f"❌ 字幕生成失败: {e}")
-            raise
+            raise SubtitleGenerationError(f"字幕生成失败: {e}")
     
     def _format_time(self, seconds: float) -> str:
         """

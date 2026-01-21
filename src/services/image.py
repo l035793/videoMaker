@@ -11,6 +11,8 @@ from abc import ABC, abstractmethod
 from PIL import Image, ImageDraw, ImageFont
 from config import IMAGE_SERVICE, IMAGE_CONFIG
 from logger import setup_logger
+from exceptions import ImageGenerationError, ValidationError
+from constants import CACHE_DIR, MAX_RETRIES, RETRY_DELAY, DEFAULT_PARALLEL_WORKERS
 
 logger = setup_logger()
 
@@ -29,7 +31,7 @@ class PollinationsAI(ImageGeneratorBase):
     
     def __init__(self):
         self.config = IMAGE_CONFIG["pollinations"]
-        self.cache_dir = "output/.cache/images"
+        self.cache_dir = CACHE_DIR
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_key(self, prompt):
@@ -41,12 +43,12 @@ class PollinationsAI(ImageGeneratorBase):
         cache_key = self._get_cache_key(prompt)
         return os.path.join(self.cache_dir, f"{cache_key}.jpg")
     
-    def generate_image(self, prompt, output_path, max_retries=3):
+    def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not prompt or not prompt.strip():
-            raise ValueError("提示词不能为空")
+            raise ValidationError("提示词不能为空")
         
         if not output_path:
-            raise ValueError("输出路径不能为空")
+            raise ValidationError("输出路径不能为空")
         
         # 检查缓存
         cache_path = self._get_cache_path(prompt)
@@ -76,7 +78,7 @@ class PollinationsAI(ImageGeneratorBase):
                     f.write(response.content)
                 
                 if os.path.getsize(output_path) < 1000:
-                    raise RuntimeError("生成的图片文件过小，可能无效")
+                    raise ImageGenerationError("生成的图片文件过小，可能无效")
                 
                 # 保存到缓存
                 import shutil
@@ -88,17 +90,17 @@ class PollinationsAI(ImageGeneratorBase):
             except requests.RequestException as e:
                 logger.warning(f"⚠️  第 {attempt + 1} 次请求失败: {e}")
                 if attempt < max_retries - 1:
-                    time.sleep(2)
+                    time.sleep(RETRY_DELAY)
                 else:
                     logger.error(f"❌ 图片生成失败，已重试 {max_retries} 次")
             except Exception as e:
                 logger.error(f"❌ 图片生成异常: {e}")
                 if attempt == max_retries - 1:
-                    raise
+                    raise ImageGenerationError(f"图片生成失败: {e}")
         
         return None
     
-    def generate_images_parallel(self, prompts, output_dir, max_workers=3):
+    def generate_images_parallel(self, prompts, output_dir, max_workers=DEFAULT_PARALLEL_WORKERS):
         """并行生成多张图片"""
         logger.info(f"并行生成 {len(prompts)} 张图片，线程数: {max_workers}")
         
@@ -158,7 +160,7 @@ class PollinationsAI(ImageGeneratorBase):
             return output_path
         except Exception as e:
             logger.error(f"❌ 备用封面生成失败: {e}")
-            raise
+            raise ImageGenerationError(f"备用封面生成失败: {e}")
 
 
 # 工厂函数
@@ -167,4 +169,4 @@ def get_image_service():
     if IMAGE_SERVICE == "pollinations":
         return PollinationsAI()
     else:
-        raise ValueError(f"不支持的图片服务: {IMAGE_SERVICE}")
+        raise ImageGenerationError(f"不支持的图片服务: {IMAGE_SERVICE}")

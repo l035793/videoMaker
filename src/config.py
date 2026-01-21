@@ -5,30 +5,27 @@
 import os
 import yaml
 from typing import Dict, Any
+from exceptions import ConfigError
+from constants import VOICE_MAPPING, IMAGE_WIDTH, IMAGE_HEIGHT, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS
 
 # 默认配置
 DEFAULT_CONFIG = {
     "tts": {
         "service": "edge",
-        "voices": {
-            "女声-温柔": "zh-CN-XiaoxiaoNeural",
-            "女声-亲切": "zh-CN-XiaoyiNeural",
-            "男声-沉稳": "zh-CN-YunxiNeural",
-            "男声-温和": "zh-CN-YunjianNeural",
-        }
+        "voices": VOICE_MAPPING
     },
     "image": {
         "service": "pollinations",
         "api_url": "https://image.pollinations.ai/prompt/",
-        "width": 1080,
-        "height": 1920,
+        "width": IMAGE_WIDTH,
+        "height": IMAGE_HEIGHT,
         "cache_enabled": True,
         "parallel_workers": 3
     },
     "video": {
-        "width": 1080,
-        "height": 1920,
-        "fps": 30,
+        "width": VIDEO_WIDTH,
+        "height": VIDEO_HEIGHT,
+        "fps": VIDEO_FPS,
         "codec": "libx264",
         "audio_codec": "aac",
         "preset": "faster",
@@ -44,18 +41,21 @@ DEFAULT_CONFIG = {
 
 def load_config(config_path: str = "config.yaml") -> Dict[str, Any]:
     """加载配置文件"""
-    if os.path.exists(config_path):
-        with open(config_path, 'r', encoding='utf-8') as f:
-            user_config = yaml.safe_load(f)
-            # 合并配置
-            config = DEFAULT_CONFIG.copy()
-            for key, value in user_config.items():
-                if isinstance(value, dict) and key in config:
-                    config[key].update(value)
-                else:
-                    config[key] = value
-            return config
-    return DEFAULT_CONFIG
+    try:
+        if os.path.exists(config_path):
+            with open(config_path, 'r', encoding='utf-8') as f:
+                user_config = yaml.safe_load(f)
+                # 合并配置
+                config = DEFAULT_CONFIG.copy()
+                for key, value in user_config.items():
+                    if isinstance(value, dict) and key in config:
+                        config[key].update(value)
+                    else:
+                        config[key] = value
+                return config
+        return DEFAULT_CONFIG
+    except Exception as e:
+        raise ConfigError(f"配置文件加载失败: {e}")
 
 
 # 加载配置
