@@ -114,11 +114,15 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 print(f"\n【步骤 3/6】并行生成 {num_images} 张配图...")
                 image_service = get_image_service()
                 
+                # 使用故事标题和关键词生成更具体的 prompt
+                title = story['title']
                 keywords = story['keywords']
+                
+                # 生成包含故事特定信息的 prompt，避免不同故事使用相同素材
                 prompts = [
-                    f"Chinese style illustration, {keywords}, opening scene, cinematic",
-                    f"Chinese emotional scene, {keywords.split(',')[0]}, dramatic moment",
-                    f"Chinese family scene, warm lighting, touching moment, high quality"
+                    f"{title}, {keywords}, opening scene, Chinese style illustration, cinematic",
+                    f"{title}, {keywords.split(',')[0]}, dramatic moment, Chinese emotional scene",
+                    f"{title}, warm lighting, touching moment, Chinese family scene, high quality"
                 ][:num_images]
                 
                 images = image_service.generate_images_parallel(prompts, paths['images_dir'], max_workers=3)

@@ -58,10 +58,10 @@ class PollinationsAI(ImageGeneratorBase):
         if not output_path:
             raise ValidationError("输出路径不能为空")
         
-        # 检查缓存
+        # 检查缓存（基于完整 prompt 的 MD5）
         cache_path = self._get_cache_path(prompt)
         if os.path.exists(cache_path):
-            logger.info(f"使用缓存图片: {prompt[:50]}...")
+            logger.info(f"✅ 使用缓存图片: {prompt[:50]}...")
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             import shutil
             shutil.copy(cache_path, output_path)
@@ -75,6 +75,9 @@ class PollinationsAI(ImageGeneratorBase):
         }
         
         logger.info(f"开始生成图片: {prompt[:50]}...")
+        
+        # 添加请求间隔，避免频繁请求导致限制
+        time.sleep(1.5)  # 每次请求前等待1.5秒
         
         for attempt in range(max_retries):
             try:
@@ -119,6 +122,7 @@ class PollinationsAI(ImageGeneratorBase):
                 # 保存到缓存
                 import shutil
                 shutil.copy(output_path, cache_path)
+                logger.info(f"💾 图片已缓存")
                 
                 logger.info(f"✅ Pollinations 图片生成成功")
                 return output_path
