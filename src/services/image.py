@@ -78,14 +78,28 @@ class PollinationsAI(ImageGeneratorBase):
                 with open(output_path, 'wb') as f:
                     f.write(response.content)
                 
-                if os.path.getsize(output_path) < 1000:
-                    raise ImageGenerationError("生成的图片文件过小，可能无效")
+                file_size = os.path.getsize(output_path)
+                
+                # 检查文件大小（空白图片通常很小）
+                if file_size < 1000:
+                    logger.warning(f"⚠️  Pollinations 返回图片过小 ({file_size} bytes)，可能是空白图片或超限")
+                    raise ImageGenerationError("图片文件过小，可能超限")
+                
+                # 检查是否是有效图片
+                try:
+                    from PIL import Image as PILImage
+                    img = PILImage.open(output_path)
+                    img.verify()
+                    logger.info(f"✅ 图片验证通过: {img.size}, {file_size} bytes")
+                except Exception as e:
+                    logger.warning(f"⚠️  Pollinations 图片验证失败: {e}")
+                    raise ImageGenerationError("图片格式无效")
                 
                 # 保存到缓存
                 import shutil
                 shutil.copy(output_path, cache_path)
                 
-                logger.info(f"✅ 图片生成成功: {output_path}")
+                logger.info(f"✅ Pollinations 图片生成成功")
                 return output_path
                 
             except requests.RequestException as e:
@@ -93,11 +107,14 @@ class PollinationsAI(ImageGeneratorBase):
                 if attempt < max_retries - 1:
                     time.sleep(RETRY_DELAY)
                 else:
-                    logger.error(f"❌ Pollinations 图片生成失败，已重试 {max_retries} 次")
+                    logger.error(f"❌ Pollinations 可能已超限或网络问题")
+            except ImageGenerationError as e:
+                logger.error(f"❌ Pollinations {e}")
+                break  # 不重试，直接返回 None 让系统切换 API
             except Exception as e:
                 logger.error(f"❌ Pollinations 图片生成异常: {e}")
                 if attempt == max_retries - 1:
-                    raise ImageGenerationError(f"Pollinations 图片生成失败: {e}")
+                    break
         
         logger.warning("⚠️  Pollinations 所有尝试均失败")
         return None
