@@ -15,6 +15,7 @@ from services.subtitle import SubtitleGenerator
 from services.video import VideoComposer
 from utils import create_project_dir, get_project_paths
 from logger import setup_logger
+from config import VIDEO_CONFIG
 
 logger = setup_logger()
 
@@ -48,7 +49,8 @@ def check_resume(project_dir: str) -> Dict[str, bool]:
 
 
 def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔", 
-                   num_images: int = 3, resume_dir: Optional[str] = None) -> Dict:
+                   num_images: int = 3, resume_dir: Optional[str] = None,
+                   use_ffmpeg_subtitle: Optional[bool] = None, keywords: Optional[str] = None) -> Dict:
     """一键生成短视频"""
     
     try:
@@ -82,7 +84,7 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 project_dir = resume_dir
             else:
                 print("\n【步骤 1/6】生成故事文案...")
-                story = generate_story(story_type)
+                story = generate_story(story_type, keywords)
                 print(f"✅ 标题: {story['title']}")
                 print(f"✅ 字数: {len(story['content'])} 字")
                 
@@ -148,7 +150,11 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
             else:
                 print("\n【步骤 5/6】合成视频...")
                 video_composer = VideoComposer()
-                video_composer.compose(images, paths['audio'], paths['video'], paths['subtitle'])
+                # 优先使用命令行参数，否则使用配置文件
+                use_ffmpeg = use_ffmpeg_subtitle if use_ffmpeg_subtitle is not None else VIDEO_CONFIG.get("use_ffmpeg_subtitle", False)
+                if use_ffmpeg:
+                    logger.info("使用 ffmpeg 烧录字幕")
+                video_composer.compose(images, paths['audio'], paths['video'], paths['subtitle'], use_ffmpeg)
             
             pbar.update(1)
             pbar.update(1)  # 完成
@@ -192,6 +198,8 @@ def main():
         voice = "女声-温柔"
         num_images = 3
         resume_dir = None
+        use_ffmpeg_subtitle = None
+        keywords = None
         
         i = 0
         while i < len(args):
@@ -199,15 +207,30 @@ def main():
                 print("使用方法:")
                 print("  python3 auto_generate.py [故事类型] [语音类型] [图片数量]")
                 print("  python3 auto_generate.py --resume <项目目录>")
+                print("  python3 auto_generate.py [选项] --ffmpeg-subtitle")
+                print("  python3 auto_generate.py [故事类型] --keywords <关键字>")
                 print(f"\n故事类型: {', '.join(VALID_STORY_TYPES)}")
                 print(f"语音类型: {', '.join(VALID_VOICES)}")
                 print("图片数量: 1-10，默认 3 张")
+                print("\n选项:")
+                print("  --resume <目录>      断点续传")
+                print("  --ffmpeg-subtitle    使用 ffmpeg 烧录字幕（需安装 ffmpeg）")
+                print("  --keywords <关键字>  根据关键字生成故事（逗号分隔）")
                 print("\n示例:")
                 print("  python3 auto_generate.py 悬疑反转 女声-温柔 3")
                 print("  python3 auto_generate.py --resume output/20260121_123456_标题")
+                print("  python3 auto_generate.py 逆袭爽文 --ffmpeg-subtitle")
+                print("  python3 auto_generate.py 逆袭爽文 --keywords 婆婆,离婚,创业")
+                print("  python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响")
                 return
             elif args[i] == "--resume":
                 resume_dir = args[i + 1]
+                i += 2
+            elif args[i] == "--ffmpeg-subtitle":
+                use_ffmpeg_subtitle = True
+                i += 1
+            elif args[i] == "--keywords":
+                keywords = args[i + 1]
                 i += 2
             elif i == 0 and args[i] in VALID_STORY_TYPES:
                 story_type = args[i]
@@ -221,7 +244,7 @@ def main():
             else:
                 i += 1
         
-        generate_video(story_type, voice, num_images, resume_dir)
+        generate_video(story_type, voice, num_images, resume_dir, use_ffmpeg_subtitle, keywords)
         
     except ValueError as e:
         print(f"\n❌ 参数错误: {e}")

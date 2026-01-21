@@ -28,6 +28,7 @@ video:
   audio_codec: aac
   preset: faster  # ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow
   threads: 4
+  use_ffmpeg_subtitle: false  # 是否使用 ffmpeg 烧录字幕（需要安装 ffmpeg）
 
 # 输出配置
 output:

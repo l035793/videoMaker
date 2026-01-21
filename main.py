@@ -1,6 +1,7 @@
 import json
 import random
 import sys
+from typing import Optional
 
 
 STORY_TYPES = {
@@ -111,8 +112,22 @@ STORY_TYPES = {
 }
 
 
-def generate_story(story_type=None):
-    """生成短视频爆款故事"""
+def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = None) -> dict:
+    """
+    生成短视频爆款故事
+    
+    Args:
+        story_type: 故事类型（逆袭爽文、温情感人、悬疑反转、邻里纠纷）
+        keywords: 关键字，用于生成自定义故事（如：婆婆,离婚,逆袭）
+        
+    Returns:
+        包含 title, content, keywords 的故事字典
+    """
+    # 如果提供了关键字，生成自定义故事
+    if keywords:
+        return generate_story_from_keywords(keywords, story_type)
+    
+    # 否则从预设模板中随机选择
     if story_type and story_type in STORY_TYPES:
         stories = STORY_TYPES[story_type]
     else:
@@ -121,14 +136,160 @@ def generate_story(story_type=None):
     return random.choice(stories)
 
 
+def generate_story_from_keywords(keywords: str, story_type: Optional[str] = None) -> dict:
+    """
+    根据关键字生成故事
+    
+    Args:
+        keywords: 关键字，逗号分隔（如：婆婆,离婚,逆袭）
+        story_type: 故事类型，用于确定故事风格
+        
+    Returns:
+        生成的故事字典
+    """
+    keyword_list = [k.strip() for k in keywords.split(',')]
+    
+    # 根据故事类型选择模板
+    if story_type == "逆袭爽文":
+        title, content = generate_comeback_story(keyword_list)
+    elif story_type == "温情感人":
+        title, content = generate_touching_story(keyword_list)
+    elif story_type == "悬疑反转":
+        title, content = generate_suspense_story(keyword_list)
+    elif story_type == "邻里纠纷":
+        title, content = generate_neighbor_story(keyword_list)
+    else:
+        # 默认逆袭爽文
+        title, content = generate_comeback_story(keyword_list)
+    
+    return {
+        "title": title,
+        "content": content,
+        "keywords": ", ".join(keyword_list)
+    }
+
+
+def generate_comeback_story(keywords: list) -> tuple:
+    """生成逆袭爽文"""
+    main_keyword = keywords[0] if keywords else "主角"
+    
+    title = f"{main_keyword}看不起我，三年后我让TA高攀不起"
+    
+    content = f"""我叫[NAME_1]，今年五十多了。三年前，因为{main_keyword}的事，我被赶出了家门。
+    
+那天，对方指着我说："你凭什么{keywords[1] if len(keywords) > 1 else '在这里'}？赶紧滚！"我当时心都凉了，拎着行李箱就走了。
+
+离开后，我回到老家[PLACE_1]，开始{keywords[2] if len(keywords) > 2 else '创业'}。凭着一股不服输的劲，我没日没夜地干。一年后，生意越做越大。
+
+前些天，当年那个{main_keyword}突然找上门来，态度一百八十度大转变："[NAME_1]啊，我错了！现在遇到困难了，你能不能帮帮忙？"
+
+我看着对方，心里五味杂陈。当年的羞辱我都记得清清楚楚。我淡淡地说："当年你说我不配，现在怎么又来求我了？"
+
+对方哭着说："我当时眼瞎了，不识好人！求你了！"
+
+我沉默了一会儿，说："我可以帮你，但从今往后，我们两清。"说完，我转了钱给对方。
+
+其实啊，这些年我早就看开了。人啊，得靠自己。别人看不起你的时候，你就得争口气，让他们高攀不起！"""
+    
+    return title, content
+
+
+def generate_touching_story(keywords: list) -> tuple:
+    """生成温情感人故事"""
+    main_keyword = keywords[0] if keywords else "亲人"
+    
+    title = f"{main_keyword}嫌我丢人，多年后TA哭着求原谅"
+    
+    content = f"""我是[NAME_1]，一个普通人。多年前，{main_keyword}因为{keywords[1] if len(keywords) > 1 else '我的工作'}嫌弃我。
+
+有一次，我去找{main_keyword}，对方却装作不认识我，让我很伤心。后来对方还打电话说："以后别来找我了，丢人。"
+
+我心里像被刀割一样，但还是说："好，我听你的。"从那以后，我很少联系对方，只是默默地{keywords[2] if len(keywords) > 2 else '支持着'}。
+
+去年，{main_keyword}突然回来了，一进门就哭了："我错了！我当年不该那样对你……"
+
+我赶紧说："别哭了，过去的事就过去了。"对方抱着我哭得撕心裂肺。
+
+我拍着对方的背："傻孩子，我不怪你。人都有糊涂的时候，知错能改就好。"
+
+现在啊，我们又在一起了，日子过得踏踏实实。{main_keyword}常说："这辈子最对不起的就是你。"我就笑着说："只要你过得好，我就知足了。"
+
+人啊，别忘了本。亲情是最珍贵的。"""
+    
+    return title, content
+
+
+def generate_suspense_story(keywords: list) -> tuple:
+    """生成悬疑反转故事"""
+    main_keyword = keywords[0] if keywords else "神秘人"
+    
+    title = f"{main_keyword}的秘密，三年后我终于发现了真相"
+    
+    content = f"""我叫[NAME_1]，今年六十多了。三年前，{main_keyword}突然{keywords[1] if len(keywords) > 1 else '消失了'}。
+
+这天，我像往常一样去[PLACE_1]，突然发现了一个{keywords[2] if len(keywords) > 2 else '线索'}。我心里咯噔一下，这三年来的疑问终于有了答案。
+
+我仔细调查，发现原来{main_keyword}是为了{keywords[1] if len(keywords) > 1 else '一个秘密'}。当年的事情并不是我想的那样。
+
+后来，我找到了{main_keyword}，对方看到我，眼泪就流下来了："你终于知道真相了……"
+
+原来，三年前{main_keyword}是为了保护我，才{keywords[1] if len(keywords) > 1 else '离开的'}。我听完，眼泪止不住地流。
+
+我说："为什么不早告诉我？"对方说："我怕你担心，只能这样做。"
+
+从那以后，我们和好如初。人啊，有些事情表面看起来是一回事，实际上却是另一回事。不要轻易下结论。"""
+    
+    return title, content
+
+
+def generate_neighbor_story(keywords: list) -> tuple:
+    """生成邻里纠纷故事"""
+    main_keyword = keywords[0] if keywords else "邻居"
+    
+    title = f"{main_keyword}天天{keywords[1] if len(keywords) > 1 else '吵闹'}，我一招让TA闭嘴了"
+    
+    content = f"""我是[NAME_1]，住在[PLACE_1]的老小区。半年前，{main_keyword}搬来后，我就没睡过一个好觉。
+
+这{main_keyword}每天{keywords[1] if len(keywords) > 1 else '制造噪音'}，吵得我不得安宁。我上去说，对方却说："我{keywords[2] if len(keywords) > 2 else '有权利这样'}，碍着你什么事了？"
+
+我好声好气地说："能不能注意一下时间？"对方翻了个白眼："你要是嫌吵，搬走啊！"
+
+我气得够呛，但也没办法。找物业，物业说管不了。报警，警察来了说几句，对方当面答应，转头继续。
+
+后来，我儿子[NAME_2]回来了，听说这事儿，笑着说："妈，我有办法。"
+
+第二天，儿子{keywords[2] if len(keywords) > 2 else '用了一个妙招'}。不到五分钟，{main_keyword}就不闹了。又过了十分钟，对方气冲冲地来敲门。
+
+儿子笑眯眯地说："我{keywords[2] if len(keywords) > 2 else '也有权利'}，碍着你什么事了？你要是嫌吵，搬走啊！"
+
+对方愣住了，这不就是TA说过的话吗？脸一红，说："那……那我以后不闹了，你们也别这样了。"
+
+从那以后，楼上安静了。我终于能睡个好觉了。人啊，得讲道理，但碰上不讲理的，你就得用TA的方式治TA！"""
+    
+    return title, content
+
+
 def main():
     story_type = sys.argv[1] if len(sys.argv) > 1 else None
+    keywords = sys.argv[2] if len(sys.argv) > 2 else None
     
-    if story_type and story_type not in STORY_TYPES:
+    if story_type and story_type not in STORY_TYPES and story_type != "--keywords":
         print(f"可用的故事类型: {', '.join(STORY_TYPES.keys())}")
+        print("\n使用关键字生成:")
+        print("  python3 main.py [故事类型] --keywords 关键字1,关键字2,关键字3")
+        print("\n示例:")
+        print("  python3 main.py 逆袭爽文 --keywords 婆婆,离婚,创业")
+        print("  python3 main.py 邻里纠纷 --keywords 楼上,跳绳,音响")
         return
     
-    story = generate_story(story_type)
+    # 处理关键字参数
+    if story_type == "--keywords":
+        keywords = sys.argv[2] if len(sys.argv) > 2 else None
+        story_type = None
+    elif keywords == "--keywords":
+        keywords = sys.argv[3] if len(sys.argv) > 3 else None
+    
+    story = generate_story(story_type, keywords)
     print(json.dumps(story, ensure_ascii=False, indent=2))
 
 

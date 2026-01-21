@@ -4,6 +4,8 @@
 
 import moviepy
 import os
+import subprocess
+from typing import List, Optional
 from config import VIDEO_CONFIG
 from logger import setup_logger
 
@@ -16,8 +18,25 @@ class VideoComposer:
     def __init__(self):
         self.config = VIDEO_CONFIG
     
-    def compose(self, image_paths, audio_path, output_path, subtitle_path=None):
-        """合成视频"""
+    def compose(self, image_paths: List[str], audio_path: str, output_path: str, 
+                subtitle_path: Optional[str] = None, use_ffmpeg_subtitle: bool = False) -> str:
+        """
+        合成视频
+        
+        Args:
+            image_paths: 图片路径列表
+            audio_path: 音频文件路径
+            output_path: 输出视频路径
+            subtitle_path: 字幕文件路径
+            use_ffmpeg_subtitle: 是否使用 ffmpeg 烧录字幕（备选方案）
+            
+        Returns:
+            生成的视频文件路径
+            
+        Raises:
+            ValueError: 参数无效
+            RuntimeError: 视频生成失败
+        """
         if not image_paths:
             raise ValueError("图片列表不能为空")
         
@@ -69,45 +88,22 @@ class VideoComposer:
             video = moviepy.concatenate_videoclips(clips, method="compose")
             video = video.with_audio(audio)
             
-            # 添加字幕
+            # 判断使用哪种字幕方案
             if subtitle_path and os.path.exists(subtitle_path):
-                logger.info("正在添加字幕...")
-                try:
-                    from moviepy import TextClip, CompositeVideoClip
-                    
-                    subtitles = self._parse_srt(subtitle_path)
-                    subtitle_clips = []
-                    
-                    for sub in subtitles:
-                        txt_clip = TextClip(
-                            text=sub['text'],
-                            font='Arial',
-                            font_size=48,
-                            color='white',
-                            stroke_color='black',
-                            stroke_width=2,
-                            method='caption',
-                            size=(self.config["width"] - 100, None)
-                        )
-                        txt_clip = txt_clip.with_position(('center', 'bottom')).with_start(sub['start']).with_duration(sub['duration'])
-                        subtitle_clips.append(txt_clip)
-                    
-                    video = CompositeVideoClip([video] + subtitle_clips)
-                except Exception as e:
-                    logger.warning(f"⚠️  字幕添加失败，继续生成无字幕视频: {e}")
-            
-            # 输出视频
-            logger.info("正在渲染视频...")
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            video.write_videofile(
-                output_path,
-                fps=self.config["fps"],
-                codec=self.config["codec"],
-                audio_codec=self.config["audio_codec"],
-                preset=self.config.get("preset", "medium"),
-                threads=self.config.get("threads", 4),
-                logger=None
-            )
+                if use_ffmpeg_subtitle:
+                    # 方案2: 使用 ffmpeg 烧录字幕（备选）
+                    temp_output = output_path.replace('.mp4', '_temp.mp4')
+                    self._render_video_without_subtitle(video, temp_output)
+                    self._burn_subtitle_with_ffmpeg(temp_output, subtitle_path, output_path)
+                    if os.path.exists(temp_output):
+                        os.remove(temp_output)
+                else:
+                    # 方案1: 使用 MoviePy 添加字幕（默认）
+                    self._add_subtitle_with_moviepy(video, subtitle_path)
+                    self._render_video(video, output_path)
+            else:
+                # 无字幕
+                self._render_video(video, output_path)
             
             if not os.path.exists(output_path):
                 raise RuntimeError("视频文件生成失败")
@@ -124,7 +120,96 @@ class VideoComposer:
             if video:
                 video.close()
     
-    def _parse_srt(self, srt_path):
+    def _add_subtitle_with_moviepy(self, video, subtitle_path: str):
+        """方案1: 使用 MoviePy 添加字幕"""
+        logger.info("正在添加字幕 (MoviePy)...")
+        try:
+            from moviepy import TextClip, CompositeVideoClip
+            
+            subtitles = self._parse_srt(subtitle_path)
+            subtitle_clips = []
+            
+            for sub in subtitles:
+                txt_clip = TextClip(
+                    text=sub['text'],
+                    font='Arial',
+                    font_size=48,
+                    color='white',
+                    stroke_color='black',
+                    stroke_width=2,
+                    method='caption',
+                    size=(self.config["width"] - 100, None)
+                )
+                txt_clip = txt_clip.with_position(('center', 'bottom')).with_start(sub['start']).with_duration(sub['duration'])
+                subtitle_clips.append(txt_clip)
+            
+            return CompositeVideoClip([video] + subtitle_clips)
+        except Exception as e:
+            logger.warning(f"⚠️  字幕添加失败，继续生成无字幕视频: {e}")
+            return video
+    
+    def _burn_subtitle_with_ffmpeg(self, video_path: str, subtitle_path: str, output_path: str):
+        """
+        方案2: 使用 ffmpeg 烧录字幕（备选方案）
+        """
+        logger.info("正在烧录字幕 (ffmpeg)...")
+        
+        # 检查 ffmpeg 是否可用
+        try:
+            subprocess.run(['ffmpeg', '-version'], capture_output=True, check=True)
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            logger.error("❌ ffmpeg 未安装，请安装后使用此功能")
+            raise RuntimeError("ffmpeg 未安装")
+        
+        # 使用绝对路径
+        subtitle_path_abs = os.path.abspath(subtitle_path)
+        
+        # 构建 ffmpeg 命令 - 简化版本，不使用 force_style
+        cmd = [
+            'ffmpeg',
+            '-i', video_path,
+            '-vf', f"subtitles={subtitle_path_abs}",
+            '-c:a', 'copy',
+            '-y',
+            output_path
+        ]
+        
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            logger.info("✅ 字幕烧录成功")
+        except subprocess.CalledProcessError as e:
+            logger.error(f"❌ ffmpeg 烧录失败: {e.stderr}")
+            raise RuntimeError(f"字幕烧录失败")
+    
+    def _render_video_without_subtitle(self, video, output_path: str):
+        """渲染无字幕视频（用于 ffmpeg 方案）"""
+        logger.info("正在渲染视频（无字幕）...")
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        video.write_videofile(
+            output_path,
+            fps=self.config["fps"],
+            codec=self.config["codec"],
+            audio_codec=self.config["audio_codec"],
+            preset=self.config.get("preset", "medium"),
+            threads=self.config.get("threads", 4),
+            logger=None
+        )
+    
+    def _render_video(self, video, output_path: str):
+        """渲染视频"""
+        logger.info("正在渲染视频...")
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        video.write_videofile(
+            output_path,
+            fps=self.config["fps"],
+            codec=self.config["codec"],
+            audio_codec=self.config["audio_codec"],
+            preset=self.config.get("preset", "medium"),
+            threads=self.config.get("threads", 4),
+            logger=None
+        )
+    
+    def _parse_srt(self, srt_path: str) -> List[dict]:
         """解析 SRT 字幕文件"""
         try:
             with open(srt_path, 'r', encoding='utf-8') as f:
@@ -154,7 +239,7 @@ class VideoComposer:
             logger.error(f"字幕解析失败: {e}")
             return []
     
-    def _time_to_seconds(self, time_str):
+    def _time_to_seconds(self, time_str: str) -> float:
         """将 SRT 时间格式转换为秒"""
         time_str = time_str.replace(',', '.')
         h, m, s = time_str.split(':')

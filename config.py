@@ -32,7 +32,8 @@ DEFAULT_CONFIG = {
         "codec": "libx264",
         "audio_codec": "aac",
         "preset": "faster",
-        "threads": 4
+        "threads": 4,
+        "use_ffmpeg_subtitle": False
     },
     "output": {
         "base_dir": "output",
