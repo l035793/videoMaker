@@ -6,6 +6,14 @@ from typing import Optional
 from exceptions import StoryGenerationError, ValidationError
 from constants import STORY_TYPES
 
+# 尝试导入 LLM 服务（可选）
+try:
+    from services.llm import get_llm_generator
+    LLM_AVAILABLE = True
+except ImportError:
+    LLM_AVAILABLE = False
+    logger = None
+
 
 # 常用中文名字库
 CHINESE_NAMES = {
@@ -310,17 +318,37 @@ Colors make the world beautiful! 颜色让世界变得美丽！""",
 }
 
 
-def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = None) -> dict:
+def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = None, use_llm: bool = True) -> dict:
     """
     生成短视频爆款故事
     
     Args:
         story_type: 故事类型（逆袭爽文、温情感人、悬疑反转、邻里纠纷）
         keywords: 关键字，用于生成自定义故事（如：婆婆,离婚,逆袭）
+        use_llm: 是否尝试使用 LLM 生成（默认 True）
         
     Returns:
         包含 title, content, keywords 的故事字典
     """
+    # 尝试使用 LLM 生成
+    if use_llm and LLM_AVAILABLE:
+        try:
+            llm_generator = get_llm_generator()
+            llm_story = llm_generator.generate_story(
+                story_type or "逆袭爽文", 
+                keywords, 
+                num_scenes=3
+            )
+            if llm_story:
+                # LLM 生成成功，替换占位符后返回
+                llm_story["content"] = replace_placeholders(llm_story["content"])
+                llm_story["title"] = replace_placeholders(llm_story["title"])
+                return llm_story
+        except Exception as e:
+            if logger:
+                logger.warning(f"⚠️  LLM 生成失败，使用预设模板: {e}")
+    
+    # LLM 失败或未启用，使用预设模板
     # 如果提供了关键字，生成自定义故事
     if keywords:
         story = generate_story_from_keywords(keywords, story_type)

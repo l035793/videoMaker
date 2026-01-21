@@ -4,7 +4,8 @@
 
 ## 特性
 
-- 🎯 **智能文案生成** - 支持预设模板和关键字自定义
+- 🎯 **智能文案生成** - 支持预设模板、关键字自定义、大模型生成
+- 🤖 **大模型集成** - 可选集成 OpenAI / 通义千问，生成更多样化故事
 - 🎙️ **文字转语音** - Edge TTS 免费高质量语音
 - 🎨 **多 API 图片生成** - Pollinations / Craiyon / Unsplash 自动降级
 - 📝 **自动字幕** - 智能生成 SRT 字幕
@@ -293,6 +294,7 @@ video:
 
 - [代码注释说明](docs/CODE_COMMENTS.md) - 详细的代码逻辑说明
 - [字幕烧录指南](docs/SUBTITLE_GUIDE.md) - 字幕方案说明
+- [大模型集成指南](docs/LLM_GUIDE.md) - LLM 故事生成说明
 - [Phase 1 架构优化](docs/PHASE1_ARCHITECTURE.md) - 架构优化报告
 
 ## 许可证

@@ -11,16 +11,28 @@ tts:
     男声-沉稳: zh-CN-YunxiNeural
     男声-温和: zh-CN-YunjianNeural
 
+# 故事生成配置
+story:
+  use_llm: false  # 是否使用大模型生成故事（需要配置 API Key）
+  llm_service: qwen  # 可选: openai, qwen, auto (推荐qwen，有免费额度)
+  # qwen_api_key: sk-xxxxx    # 通义千问 API Key（推荐，有免费额度）
+  # openai_api_key: sk-xxxxx  # OpenAI API Key（收费）
+  
+  # 获取通义千问免费 API Key:
+  # 1. 访问 https://dashscope.aliyun.com/
+  # 2. 注册并开通 DashScope 服务
+  # 3. 获取 API Key（新用户有免费额度）
+
 # 图片生成配置
 image:
-  service: multi  # 可选: pollinations, craiyon, unsplash, multi (推荐multi，自动降级)
+  service: multi  # 可选: qwen_wanx, pollinations, craiyon, unsplash, multi (推荐multi，自动降级)
   api_url: https://image.pollinations.ai/prompt/
   width: 1080
   height: 1920
   cache_enabled: true
   parallel_workers: 3
-  # multi 模式会依次尝试: Unsplash -> Craiyon -> Pollinations -> 文字封面
-  # 注意: Pollinations 免费用户可能有限制，已调整为最后尝试
+  # multi 模式会依次尝试: 通义万相 -> Unsplash -> Craiyon -> Pollinations -> 文字封面
+  # 通义万相使用与 LLM 相同的 qwen_api_key，有免费额度，推荐首选
 
 # 视频配置
 video:

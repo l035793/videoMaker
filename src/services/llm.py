@@ -1,0 +1,275 @@
+"""
+大模型故事生成服务
+支持多个 LLM API
+"""
+
+import os
+import requests
+from abc import ABC, abstractmethod
+from typing import Optional, Dict
+from logger import setup_logger
+from exceptions import StoryGenerationError
+
+logger = setup_logger()
+
+
+class LLMBase(ABC):
+    """大模型基类"""
+    
+    @abstractmethod
+    def generate_story(self, story_type: str, keywords: Optional[str] = None, 
+                      num_scenes: int = 3) -> Dict[str, str]:
+        """生成故事"""
+        pass
+
+
+class OpenAILLM(LLMBase):
+    """OpenAI GPT 实现"""
+    
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.api_url = "https://api.openai.com/v1/chat/completions"
+        self.model = "gpt-3.5-turbo"
+        
+        if not self.api_key:
+            logger.warning("未设置 OpenAI API Key")
+    
+    def generate_story(self, story_type: str, keywords: Optional[str] = None, 
+                      num_scenes: int = 3) -> Dict[str, str]:
+        """使用 OpenAI 生成故事"""
+        if not self.api_key:
+            raise StoryGenerationError("OpenAI API Key 未设置")
+        
+        # 构建 prompt
+        prompt = self._build_prompt(story_type, keywords, num_scenes)
+        
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json"
+            }
+            
+            data = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": "你是一个专业的短视频故事创作者，擅长创作吸引人的故事。"},
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.8,
+                "max_tokens": 1000
+            }
+            
+            logger.info(f"🤖 使用 OpenAI 生成{story_type}故事...")
+            response = requests.post(self.api_url, headers=headers, json=data, timeout=30)
+            response.raise_for_status()
+            
+            result = response.json()
+            content = result["choices"][0]["message"]["content"]
+            
+            # 解析返回的故事
+            story = self._parse_story(content)
+            logger.info(f"✅ OpenAI 故事生成成功")
+            return story
+            
+        except Exception as e:
+            logger.error(f"❌ OpenAI 生成失败: {e}")
+            raise StoryGenerationError(f"OpenAI 生成失败: {e}")
+    
+    def _build_prompt(self, story_type: str, keywords: Optional[str], num_scenes: int) -> str:
+        """构建 prompt"""
+        base_prompt = f"""请创作一个{story_type}类型的短视频故事。
+
+要求：
+1. 故事长度：300-500字
+2. 场景数量：{num_scenes}个（每个场景用空行分隔）
+3. 情节紧凑，有冲突和反转
+4. 适合短视频呈现
+5. 语言口语化，接地气
+6. 每个场景独立成段，场景之间用空行分隔
+"""
+        
+        if keywords:
+            base_prompt += f"\n关键元素：{keywords}\n"
+        
+        base_prompt += f"""
+请按以下格式输出：
+
+标题：[故事标题]
+
+场景1：
+[第一个场景的内容，80-150字]
+
+场景2：
+[第二个场景的内容，80-150字]
+
+场景3：
+[第三个场景的内容，80-150字]
+
+关键词：[3-5个关键词，逗号分隔]
+
+注意：每个场景要独立完整，场景之间用空行分隔。
+"""
+        
+        return base_prompt
+    
+    def _parse_story(self, content: str) -> Dict[str, str]:
+        """解析 LLM 返回的故事"""
+        lines = content.strip().split('\n')
+        
+        title = ""
+        scenes = []
+        keywords = ""
+        current_scene = []
+        
+        for line in lines:
+            line = line.strip()
+            
+            if line.startswith("标题：") or line.startswith("标题:"):
+                title = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+            elif line.startswith("场景") and ("：" in line or ":" in line):
+                # 保存上一个场景
+                if current_scene:
+                    scenes.append("\n".join(current_scene))
+                    current_scene = []
+            elif line.startswith("关键词：") or line.startswith("关键词:"):
+                keywords = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+            elif line and not line.startswith("注意"):
+                # 收集场景内容
+                current_scene.append(line)
+        
+        # 保存最后一个场景
+        if current_scene:
+            scenes.append("\n".join(current_scene))
+        
+        # 用双换行符连接场景
+        story_content = "\n\n".join(scenes) if scenes else "\n\n".join(current_scene)
+        
+        return {
+            "title": title or "AI生成故事",
+            "content": story_content,
+            "keywords": keywords or "AI, 故事"
+        }
+
+
+class QwenLLM(LLMBase):
+    """通义千问实现"""
+    
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv("QWEN_API_KEY")
+        self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
+        self.model = "qwen-turbo"
+        
+        if not self.api_key:
+            logger.warning("未设置通义千问 API Key")
+    
+    def generate_story(self, story_type: str, keywords: Optional[str] = None, 
+                      num_scenes: int = 3) -> Dict[str, str]:
+        """使用通义千问生成故事"""
+        if not self.api_key:
+            raise StoryGenerationError("通义千问 API Key 未设置")
+        
+        prompt = self._build_prompt(story_type, keywords, num_scenes)
+        
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json"
+            }
+            
+            data = {
+                "model": self.model,
+                "input": {
+                    "messages": [
+                        {"role": "system", "content": "你是一个专业的短视频故事创作者。"},
+                        {"role": "user", "content": prompt}
+                    ]
+                },
+                "parameters": {
+                    "temperature": 0.8
+                }
+            }
+            
+            logger.info(f"🤖 使用通义千问生成{story_type}故事...")
+            response = requests.post(self.api_url, headers=headers, json=data, timeout=30)
+            response.raise_for_status()
+            
+            result = response.json()
+            content = result["output"]["text"]
+            
+            story = self._parse_story(content)
+            logger.info(f"✅ 通义千问故事生成成功")
+            return story
+            
+        except Exception as e:
+            logger.error(f"❌ 通义千问生成失败: {e}")
+            raise StoryGenerationError(f"通义千问生成失败: {e}")
+    
+    def _build_prompt(self, story_type: str, keywords: Optional[str], num_scenes: int) -> str:
+        """构建 prompt（与 OpenAI 相同）"""
+        return OpenAILLM(None)._build_prompt(story_type, keywords, num_scenes)
+    
+    def _parse_story(self, content: str) -> Dict[str, str]:
+        """解析故事（与 OpenAI 相同）"""
+        return OpenAILLM(None)._parse_story(content)
+
+
+class MultiLLMGenerator:
+    """多 LLM 自动降级生成器"""
+    
+    def __init__(self, config: Optional[Dict] = None):
+        self.llms = []
+        
+        # 从配置或环境变量获取 API Key
+        if config is None:
+            try:
+                from config import load_config
+                config = load_config("config/config.yaml")
+            except:
+                config = {}
+        
+        story_config = config.get('story', {})
+        
+        # 尝试初始化通义千问（优先）
+        qwen_key = story_config.get('qwen_api_key') or os.getenv("QWEN_API_KEY")
+        if qwen_key:
+            try:
+                qwen_llm = QwenLLM(qwen_key)
+                self.llms.append(("Qwen", qwen_llm))
+            except:
+                pass
+        
+        # 尝试初始化 OpenAI
+        openai_key = story_config.get('openai_api_key') or os.getenv("OPENAI_API_KEY")
+        if openai_key:
+            try:
+                openai_llm = OpenAILLM(openai_key)
+                self.llms.append(("OpenAI", openai_llm))
+            except:
+                pass
+        
+        if not self.llms:
+            logger.warning("⚠️  未配置任何 LLM API Key，将使用预设模板")
+    
+    def generate_story(self, story_type: str, keywords: Optional[str] = None, 
+                      num_scenes: int = 3) -> Optional[Dict[str, str]]:
+        """尝试使用 LLM 生成故事"""
+        if not self.llms:
+            return None
+        
+        for llm_name, llm in self.llms:
+            try:
+                logger.info(f"📡 尝试使用 {llm_name}...")
+                story = llm.generate_story(story_type, keywords, num_scenes)
+                logger.info(f"✅ {llm_name} 生成成功")
+                return story
+            except Exception as e:
+                logger.warning(f"⚠️  {llm_name} 失败: {e}")
+                continue
+        
+        logger.warning("⚠️  所有 LLM 均失败，将使用预设模板")
+        return None
+
+
+def get_llm_generator() -> MultiLLMGenerator:
+    """获取 LLM 生成器实例"""
+    return MultiLLMGenerator()
