@@ -3,6 +3,8 @@ import random
 import sys
 import re
 from typing import Optional
+from exceptions import StoryGenerationError, ValidationError
+from constants import STORY_TYPES
 
 
 # 常用中文名字库
@@ -21,11 +23,20 @@ def replace_placeholders(content: str) -> str:
     """
     替换故事中的占位符为真实的名字和地点
     
+    支持的占位符：
+    - [NAME_N]: 人名占位符，N可以是任意正整数
+      * NAME_1: 主角（默认女性）
+      * NAME_2: 根据内容智能判断（婆婆/女儿→女性，儿子/老伴→男性）
+      * NAME_3: 根据内容智能判断（儿子/老公→男性，女儿/老婆→女性）
+      * NAME_4: 根据内容智能判断（男朋友→男性，女朋友→女性）
+      * NAME_5+: 随机分配性别
+    - [PLACE_N]: 地点占位符，N可以是任意正整数
+    
     Args:
         content: 包含占位符的故事内容
         
     Returns:
-        替换后的故事内容
+        替换后的故事内容（所有占位符被替换为真实的中文名字和地点）
     """
     # 生成随机名字（避免重复）
     used_names = set()
