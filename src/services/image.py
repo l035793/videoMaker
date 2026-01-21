@@ -30,6 +30,13 @@ class ImageGeneratorBase(ABC):
 class PollinationsAI(ImageGeneratorBase):
     """Pollinations AI 实现"""
     
+    # Pollinations 超限图片特征（根据实际观察）
+    RATE_LIMIT_INDICATORS = {
+        'min_size': 130000,  # 超限图片通常在 130-140KB
+        'max_size': 145000,
+        'dimensions': [(576, 1024)]  # 常见的超限图片尺寸
+    }
+    
     def __init__(self):
         self.config = IMAGE_CONFIG["pollinations"]
         self.cache_dir = CACHE_DIR
@@ -90,7 +97,21 @@ class PollinationsAI(ImageGeneratorBase):
                     from PIL import Image as PILImage
                     img = PILImage.open(output_path)
                     img.verify()
-                    logger.info(f"✅ 图片验证通过: {img.size}, {file_size} bytes")
+                    
+                    # 重新打开图片以获取尺寸（verify 后需要重新打开）
+                    img = PILImage.open(output_path)
+                    img_size = img.size
+                    
+                    logger.info(f"✅ 图片验证通过: {img_size}, {file_size} bytes")
+                    
+                    # 检测超限图片特征
+                    if self._is_rate_limit_image(file_size, img_size):
+                        logger.error(f"❌ Pollinations 检测到超限图片特征: 大小={file_size}, 尺寸={img_size}")
+                        logger.warning("⚠️  Pollinations 已达到免费额度限制，停止使用此 API")
+                        raise ImageGenerationError("检测到超限图片，Pollinations 已达限制")
+                        
+                except ImageGenerationError:
+                    raise
                 except Exception as e:
                     logger.warning(f"⚠️  Pollinations 图片验证失败: {e}")
                     raise ImageGenerationError("图片格式无效")
@@ -118,6 +139,26 @@ class PollinationsAI(ImageGeneratorBase):
         
         logger.warning("⚠️  Pollinations 所有尝试均失败")
         return None
+    
+    def _is_rate_limit_image(self, file_size: int, img_size: tuple) -> bool:
+        """
+        检测是否是超限图片
+        
+        Args:
+            file_size: 文件大小（bytes）
+            img_size: 图片尺寸 (width, height)
+            
+        Returns:
+            True 如果是超限图片
+        """
+        # 检查文件大小是否在超限范围内
+        size_match = (self.RATE_LIMIT_INDICATORS['min_size'] <= file_size <= 
+                     self.RATE_LIMIT_INDICATORS['max_size'])
+        
+        # 检查尺寸是否匹配
+        dimension_match = img_size in self.RATE_LIMIT_INDICATORS['dimensions']
+        
+        return size_match and dimension_match
     
     def generate_images_parallel(self, prompts, output_dir, max_workers=DEFAULT_PARALLEL_WORKERS):
         """并行生成多张图片"""
