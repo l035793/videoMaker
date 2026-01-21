@@ -8,7 +8,7 @@ import json
 import os
 from typing import Optional, Dict, List
 from tqdm import tqdm
-from main import generate_story
+from story_generator import generate_story
 from services.tts import get_tts_service
 from services.image import get_image_service
 from services.subtitle import SubtitleGenerator

@@ -31,21 +31,21 @@ pip install -r requirements.txt
 
 ```bash
 # 随机生成视频
-python3 auto_generate.py
+python3 run.py
 
 # 指定故事类型
-python3 auto_generate.py 逆袭爽文
+python3 run.py 逆袭爽文
 
 # 完整参数
-python3 auto_generate.py 温情感人 女声-亲切 5
+python3 run.py 温情感人 女声-亲切 5
 ```
 
 ### 关键字生成
 
 ```bash
 # 根据关键字生成自定义故事
-python3 auto_generate.py 逆袭爽文 --keywords 婆婆,离婚,创业
-python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响
+python3 run.py 逆袭爽文 --keywords 婆婆,离婚,创业
+python3 run.py 邻里纠纷 --keywords 楼上,跳绳,音响
 ```
 
 ## 使用指南
@@ -53,7 +53,7 @@ python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响
 ### 命令行参数
 
 ```bash
-python3 auto_generate.py [故事类型] [语音类型] [图片数量] [选项]
+python3 run.py [故事类型] [语音类型] [图片数量] [选项]
 ```
 
 **参数说明**:
@@ -85,20 +85,20 @@ python3 auto_generate.py [故事类型] [语音类型] [图片数量] [选项]
 
 ```bash
 # 婆媳矛盾逆袭
-python3 auto_generate.py 逆袭爽文 --keywords 婆婆,离婚,开饭馆
+python3 run.py 逆袭爽文 --keywords 婆婆,离婚,开饭馆
 
 # 邻里噪音纠纷
-python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响
+python3 run.py 邻里纠纷 --keywords 楼上,跳绳,音响
 
 # 亲情感人故事
-python3 auto_generate.py 温情感人 --keywords 女儿,嫌弃,回家
+python3 run.py 温情感人 --keywords 女儿,嫌弃,回家
 ```
 
 ### 断点续传
 
 ```bash
 # 生成中断后继续
-python3 auto_generate.py --resume output/20260121_123456_标题
+python3 run.py --resume output/20260121_123456_标题
 ```
 
 ### 自定义配置
@@ -111,7 +111,7 @@ cp config.yaml.example config.yaml
 vim config.yaml
 
 # 使用配置运行
-python3 auto_generate.py
+python3 run.py
 ```
 
 ## 配置说明
@@ -162,20 +162,27 @@ output/
 
 ```
 makeMoney/
-├── auto_generate.py        # 主程序
-├── main.py                 # 文案生成
-├── config.py               # 配置加载
-├── config.yaml.example     # 配置示例
-├── logger.py               # 日志系统
-├── utils.py                # 工具函数
-├── services/               # 服务模块
-│   ├── tts.py             # 语音生成
-│   ├── image.py           # 图片生成
-│   ├── video.py           # 视频合成
-│   └── subtitle.py        # 字幕生成
-├── requirements.txt        # 依赖包
+├── src/                    # 源代码
+│   ├── auto_generate.py   # 主程序
+│   ├── story_generator.py # 文案生成
+│   ├── config.py          # 配置管理
+│   ├── logger.py          # 日志系统
+│   ├── utils.py           # 工具函数
+│   └── services/          # 服务模块
+│       ├── tts.py         # 语音生成
+│       ├── image.py       # 图片生成
+│       ├── video.py       # 视频合成
+│       └── subtitle.py    # 字幕生成
+├── docs/                   # 文档
+│   ├── CODE_COMMENTS.md
+│   └── SUBTITLE_GUIDE.md
+├── config/                 # 配置文件
+│   └── config.yaml.example
 ├── logs/                   # 日志目录
-└── output/                 # 输出目录
+├── output/                 # 输出目录
+├── run.py                  # 启动脚本
+├── requirements.txt        # 依赖包
+└── README.md              # 项目文档
 ```
 
 ## 高级功能
@@ -185,7 +192,7 @@ makeMoney/
 ```bash
 # 循环生成多个视频
 for type in 逆袭爽文 温情感人 悬疑反转 邻里纠纷; do
-    python3 auto_generate.py "$type"
+    python3 run.py "$type"
 done
 ```
 
@@ -220,7 +227,7 @@ A: 修改 `config.yaml` 中的 `video.preset` 为 `medium` 或 `slow`。
 
 A: 使用 `--resume` 参数继续：
 ```bash
-python3 auto_generate.py --resume output/项目目录
+python3 run.py --resume output/项目目录
 ```
 
 ### Q: 如何加快生成速度？
@@ -266,11 +273,8 @@ video:
 
 ## 文档
 
-- [批次1优化报告](OPTIMIZATION_BATCH1.md) - 异常处理和日志
-- [批次2优化报告](OPTIMIZATION_BATCH2.md) - 性能优化
-- [批次3+4优化报告](OPTIMIZATION_BATCH3_4.md) - 功能增强和代码结构
-- [总体优化报告](OPTIMIZATION_SUMMARY.md) - 完整优化总结
-- [字幕烧录指南](SUBTITLE_GUIDE.md) - 字幕方案说明
+- [代码注释说明](docs/CODE_COMMENTS.md) - 详细的代码逻辑说明
+- [字幕烧录指南](docs/SUBTITLE_GUIDE.md) - 字幕方案说明
 
 ## 许可证
 
