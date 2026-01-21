@@ -343,10 +343,10 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
     
     def __init__(self):
         self.apis = [
-            ("Pollinations", PollinationsAI()),
+            ("Unsplash", UnsplashAPI()),  # 优先：真实图片，快速
+            ("Craiyon", CraiyonAI()),     # 备用：AI 生成，慢但稳定
+            ("Pollinations", PollinationsAI()),  # 最后：可能超限
             # ("HuggingFace", HuggingFaceAPI()),  # 暂时禁用：免费 API 不可用
-            ("Craiyon", CraiyonAI()),
-            ("Unsplash", UnsplashAPI())
         ]
         self.cache_dir = CACHE_DIR
         os.makedirs(self.cache_dir, exist_ok=True)

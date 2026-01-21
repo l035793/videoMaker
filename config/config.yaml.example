@@ -19,8 +19,8 @@ image:
   height: 1920
   cache_enabled: true
   parallel_workers: 3
-  # multi 模式会依次尝试: Pollinations -> Craiyon -> Unsplash -> 文字封面
-  # 注意: HuggingFace 免费 API 暂不可用，已禁用
+  # multi 模式会依次尝试: Unsplash -> Craiyon -> Pollinations -> 文字封面
+  # 注意: Pollinations 免费用户可能有限制，已调整为最后尝试
 
 # 视频配置
 video:

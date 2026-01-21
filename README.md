@@ -270,10 +270,12 @@ image:
   service: multi  # 可选: pollinations, craiyon, unsplash, multi
 ```
 
-- **multi**: 自动降级（Pollinations → Craiyon → Unsplash → 文字封面）
-- **pollinations**: Pollinations AI（AI 生成，快速）
-- **craiyon**: DALL-E Mini（AI 生成，较慢但免费）
-- **unsplash**: Unsplash（真实照片）
+- **multi**: 自动降级（Unsplash → Craiyon → Pollinations → 文字封面）
+- **unsplash**: Unsplash（真实照片，推荐）
+- **craiyon**: DALL-E Mini（AI 生成，较慢但稳定）
+- **pollinations**: Pollinations AI（AI 生成，可能有限制）
+
+**推荐配置**：使用 `multi` 模式，系统会自动选择可用的 API。
 
 ### 调整性能参数
 
