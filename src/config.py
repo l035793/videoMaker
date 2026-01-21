@@ -15,7 +15,7 @@ DEFAULT_CONFIG = {
         "voices": VOICE_MAPPING
     },
     "image": {
-        "service": "pollinations",
+        "service": "multi",  # 默认使用多 API 自动降级
         "api_url": "https://image.pollinations.ai/prompt/",
         "width": IMAGE_WIDTH,
         "height": IMAGE_HEIGHT,
@@ -66,7 +66,7 @@ TTS_SERVICE = _config["tts"]["service"]
 TTS_CONFIG = {"edge": {"voices": _config["tts"]["voices"]}}
 
 # 图片生成服务配置
-IMAGE_SERVICE = _config["image"]["service"]
+IMAGE_SERVICE = _config["image"].get("service", "multi")  # 默认使用多 API
 IMAGE_CONFIG = {
     "pollinations": {
         "api_url": _config["image"]["api_url"],

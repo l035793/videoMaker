@@ -6,7 +6,7 @@
 
 - 🎯 **智能文案生成** - 支持预设模板和关键字自定义
 - 🎙️ **文字转语音** - Edge TTS 免费高质量语音
-- 🎨 **AI 图片生成** - Pollinations AI 免费生成
+- 🎨 **多 API 图片生成** - Pollinations AI / Craiyon / Unsplash 自动降级
 - 📝 **自动字幕** - 智能生成 SRT 字幕
 - 🎬 **视频合成** - 图片轮播 + 音频 + 字幕
 - 🚀 **性能优化** - 并行处理 + 智能缓存
@@ -247,7 +247,7 @@ A: 关键字生成使用模板填充，适合快速生成。如需更高质量�
 ## 技术栈
 
 - **Edge TTS** - 免费文字转语音
-- **Pollinations AI** - 免费 AI 图片生成
+- **Pollinations AI / Craiyon / Unsplash** - 多 API 图片生成，自动降级
 - **MoviePy** - 视频处理
 - **Pillow** - 图片处理
 - **tqdm** - 进度条显示
@@ -262,8 +262,18 @@ A: 关键字生成使用模板填充，适合快速生成。如需更高质量�
 
 ### 替换图片生成服务
 
-1. 编辑 `config.yaml`，修改 `image.service`
-2. 在 `services/image.py` 中添加新的实现类
+支持多种图片 API：
+
+```yaml
+# config.yaml
+image:
+  service: multi  # 可选: pollinations, craiyon, unsplash, multi
+```
+
+- **multi**: 自动降级（Pollinations → Craiyon → Unsplash → 文字封面）
+- **pollinations**: Pollinations AI（AI 生成，快速）
+- **craiyon**: DALL-E Mini（AI 生成，较慢但免费）
+- **unsplash**: Unsplash（真实照片）
 
 ### 调整性能参数
 
