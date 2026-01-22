@@ -151,24 +151,31 @@ class OpenAILLM(LLMBase):
         }
 
 
-class QwenLLM(LLMBase):
-    """通义千问实现"""
+class DashScopeLLM(LLMBase):
+    """阿里云百炼 DashScope 平台实现
+    
+    支持多种模型：
+    - 通义千问系列：qwen-plus, qwen-max, qwen-flash, qwen-turbo
+    - DeepSeek系列：deepseek-v3.2, deepseek-v3.1, deepseek-r1
+    - Kimi系列：kimi-k2-thinking
+    - GLM系列：glm-4.7, glm-4.6, glm-4.5
+    """
     
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
-        self.api_key = api_key or os.getenv("QWEN_API_KEY")
+        self.api_key = api_key or os.getenv("DASHSCOPE_API_KEY") or os.getenv("QWEN_API_KEY")
         self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
         # 默认使用 deepseek-v3.2，也可以通过参数或配置文件指定其他模型
         # 推荐模型: deepseek-v3.2, qwen-plus, qwen-max, qwen-flash
-        self.model = model or os.getenv("QWEN_MODEL", "deepseek-v3.2")
+        self.model = model or os.getenv("DASHSCOPE_MODEL") or os.getenv("QWEN_MODEL", "deepseek-v3.2")
         
         if not self.api_key:
-            logger.warning("未设置通义千问 API Key")
+            logger.warning("未设置阿里云百炼 API Key")
     
     def generate_story(self, story_type: str, keywords: Optional[str] = None, 
                       num_scenes: int = 3) -> Dict[str, str]:
-        """使用通义千问生成故事"""
+        """使用阿里云百炼生成故事"""
         if not self.api_key:
-            raise StoryGenerationError("通义千问 API Key 未设置")
+            raise StoryGenerationError("阿里云百炼 API Key 未设置")
         
         prompt = self._build_prompt(story_type, keywords, num_scenes)
         
@@ -191,7 +198,7 @@ class QwenLLM(LLMBase):
                 }
             }
             
-            logger.info(f"🤖 使用通义千问生成{story_type}故事...")
+            logger.info(f"🤖 使用阿里云百炼({self.model})生成{story_type}故事...")
             response = requests.post(self.api_url, headers=headers, json=data, timeout=30)
             response.raise_for_status()
             
@@ -199,12 +206,12 @@ class QwenLLM(LLMBase):
             content = result["output"]["text"]
             
             story = self._parse_story(content)
-            logger.info(f"✅ 通义千问故事生成成功")
+            logger.info(f"✅ 阿里云百炼故事生成成功")
             return story
             
         except Exception as e:
-            logger.error(f"❌ 通义千问生成失败: {e}")
-            raise StoryGenerationError(f"通义千问生成失败: {e}")
+            logger.error(f"❌ 阿里云百炼生成失败: {e}")
+            raise StoryGenerationError(f"阿里云百炼生成失败: {e}")
     
     def _build_prompt(self, story_type: str, keywords: Optional[str], num_scenes: int) -> str:
         """构建 prompt（与 OpenAI 相同）"""
@@ -234,12 +241,12 @@ class MultiLLMGenerator:
         # 获取配置的模型名称
         llm_model = story_config.get('llm_model', 'deepseek-v3.2')
         
-        # 尝试初始化通义千问（优先）
-        qwen_key = story_config.get('qwen_api_key') or os.getenv("QWEN_API_KEY")
-        if qwen_key:
+        # 尝试初始化阿里云百炼（优先）
+        dashscope_key = story_config.get('qwen_api_key') or os.getenv("QWEN_API_KEY") or os.getenv("DASHSCOPE_API_KEY")
+        if dashscope_key:
             try:
-                qwen_llm = QwenLLM(qwen_key, llm_model)
-                self.llms.append(("Qwen", qwen_llm))
+                dashscope_llm = DashScopeLLM(dashscope_key, llm_model)
+                self.llms.append(("DashScope", dashscope_llm))
             except:
                 pass
         

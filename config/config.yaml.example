@@ -16,16 +16,24 @@ story:
   use_llm: false  # 是否使用大模型生成故事（需要配置 API Key）
   llm_service: qwen  # 可选: openai, qwen, auto (推荐qwen，有免费额度)
   llm_model: deepseek-v3.2  # 默认使用的模型
-  # qwen_api_key: sk-xxxxx    # 通义千问 API Key（推荐，有免费额度）
+  # qwen_api_key: sk-xxxxx    # 阿里云百炼 API Key（推荐，有免费额度）
   # openai_api_key: sk-xxxxx  # OpenAI API Key（收费）
   
-  # 推荐模型选择:
-  # - deepseek-v3.2: 685B满血版，创意写作强，输入2元/百万Token，输出3元/百万Token，免费100万Token
-  # - qwen-plus: 效果均衡，输入0.8元/百万Token，输出2元/百万Token，免费100万Token
-  # - qwen-max: 能力最强，输入3.2元/百万Token，输出12.8元/百万Token，免费100万Token
-  # - qwen-flash: 速度快成本低，输入0.15元/百万Token，输出1.5元/百万Token，免费100万Token
+  # 阿里云百炼支持的推荐模型:
+  # DeepSeek系列（推荐，创意写作强）:
+  #   - deepseek-v3.2: 685B满血版，输入2元/百万Token，输出3元/百万Token，免费100万Token
+  #   - deepseek-v3.1: 671B版本，输入2元/百万Token，输出3元/百万Token
+  #   - deepseek-r1: 推理模型，输入2元/百万Token，输出3元/百万Token
+  # 通义千问系列:
+  #   - qwen-plus: 效果均衡，输入0.8元/百万Token，输出2元/百万Token，免费100万Token
+  #   - qwen-max: 能力最强，输入3.2元/百万Token，输出12.8元/百万Token，免费100万Token
+  #   - qwen-flash: 速度快成本低，输入0.15元/百万Token，输出1.5元/百万Token，免费100万Token
+  # Kimi系列:
+  #   - kimi-k2-thinking: 推理模型，输入2元/百万Token，输出3元/百万Token
+  # GLM系列:
+  #   - glm-4.7: 智谱AI模型，输入1元/百万Token，输出1元/百万Token
   
-  # 获取通义千问免费 API Key:
+  # 获取阿里云百炼免费 API Key:
   # 1. 访问 https://dashscope.aliyun.com/
   # 2. 注册并开通 DashScope 服务
   # 3. 获取 API Key（新用户有免费额度）

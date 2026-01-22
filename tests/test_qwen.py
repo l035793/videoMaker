@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-测试通义千问 API 接口
+测试阿里云百炼 API 接口
 """
 
 import sys
@@ -9,32 +9,36 @@ import os
 # 添加 src 到路径
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), 'src'))
 
-from services.llm import QwenLLM
+from services.llm import DashScopeLLM
 from config import load_config
 
-def test_qwen():
-    """测试通义千问接口"""
+def test_dashscope():
+    """测试阿里云百炼接口"""
     print("=" * 50)
-    print("测试通义千问 API 接口")
+    print("测试阿里云百炼 API 接口")
     print("=" * 50)
     
     # 加载配置
     config = load_config("config/config.yaml")
     
-    # 获取 API Key
-    api_key = config.get('story', {}).get('qwen_api_key')
+    # 获取 API Key 和模型
+    story_config = config.get('story', {})
+    api_key = story_config.get('qwen_api_key')
+    model = story_config.get('llm_model', 'deepseek-v3.2')
     
     if not api_key:
-        print("❌ 未配置通义千问 API Key")
+        print("❌ 未配置阿里云百炼 API Key")
         print("\n请在 config/config.yaml 中配置:")
         print("  story:")
         print("    qwen_api_key: sk-你的密钥")
+        print("    llm_model: deepseek-v3.2")
         return False
     
     print(f"✅ 已读取 API Key: {api_key[:10]}...")
+    print(f"✅ 使用模型: {model}")
     
     # 创建 LLM 实例
-    llm = QwenLLM(api_key)
+    llm = DashScopeLLM(api_key, model)
     
     # 测试生成故事
     print("\n开始测试生成故事...")
@@ -69,5 +73,5 @@ def test_qwen():
         return False
 
 if __name__ == "__main__":
-    success = test_qwen()
+    success = test_dashscope()
     sys.exit(0 if success else 1)

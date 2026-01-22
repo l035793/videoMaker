@@ -5,7 +5,7 @@
 ## 特性
 
 - 🎯 **智能文案生成** - 支持预设模板、关键字自定义、大模型生成
-- 🤖 **通义千问集成** - AI 生成多样化故事（有免费额度）
+- 🤖 **阿里云百炼集成** - 支持 DeepSeek、通义千问、Kimi、GLM 等多种模型（有免费额度）
 - 🎙️ **文字转语音** - Edge TTS 免费高质量语音
 - 🎨 **通义万相图片** - AI 生成高质量图片（首选，有免费额度）
 - 🔄 **多 API 降级** - 通义万相 / Unsplash / Craiyon / Pollinations 自动切换
@@ -115,20 +115,20 @@ python3 run.py --resume output/20260121_123456_标题
 # 复制配置示例
 cp config/config.yaml.example config/config.yaml
 
-# 编辑配置（可选：配置通义千问 API Key 和模型）
+# 编辑配置（可选：配置阿里云百炼 API Key 和模型）
 vim config/config.yaml
 
 # 配置 LLM 模型（可选）
 # 在 config/config.yaml 中设置:
 # story:
 #   llm_model: deepseek-v3.2  # 推荐模型
-#   # 可选: deepseek-v3.2, qwen-plus, qwen-max, qwen-flash
+#   # 可选: deepseek-v3.2, deepseek-r1, qwen-plus, qwen-max, kimi-k2-thinking, glm-4.7
 
 # 使用配置运行
 python3 run.py
 ```
 
-### 配置通义千问（可选）
+### 配置阿里云百炼（可选）
 
 如需使用 AI 生成更多样化的故事和图片：
 
@@ -140,13 +140,15 @@ python3 run.py
 ```yaml
 story:
   use_llm: true  # 启用 LLM
-  llm_service: qwen  # 使用通义千问
+  llm_service: qwen  # 使用阿里云百炼
+  llm_model: deepseek-v3.2  # 推荐模型
   qwen_api_key: sk-你的密钥  # 填入 API Key
 ```
 
 **优势**：
-- ✅ 同一个 API Key 支持故事生成（通义千问）和图片生成（通义万相）
-- ✅ 新用户有免费额度
+- ✅ 同一个 API Key 支持故事生成（DeepSeek、通义千问、Kimi、GLM）和图片生成（通义万相）
+- ✅ 支持多种模型：DeepSeek、通义千问、Kimi、GLM 等
+- ✅ 新用户有免费额度（100万Token）
 - ✅ 价格比 OpenAI 便宜
 - ✅ 国内访问稳定
 
@@ -158,8 +160,9 @@ story:
 # 故事生成配置
 story:
   use_llm: false  # 是否使用大模型（需要 API Key）
-  llm_service: qwen  # 推荐通义千问（有免费额度）
-  qwen_api_key: sk-xxxxx  # 通义千问 API Key
+  llm_service: qwen  # 推荐阿里云百炼（有免费额度）
+  llm_model: deepseek-v3.2  # 推荐模型
+  qwen_api_key: sk-xxxxx  # 阿里云百炼 API Key
 
 # TTS 配置
 tts:
@@ -223,7 +226,7 @@ makeMoney/
 │   └── LLM_GUIDE.md       # LLM 集成指南
 ├── tests/                  # 测试脚本
 │   ├── test_architecture.py
-│   ├── test_qwen.py       # 通义千问测试
+│   ├── test_qwen.py       # 阿里云百炼测试
 │   └── test_wanx.py       # 通义万相测试
 ├── config/                 # 配置文件
 │   └── config.yaml.example
@@ -350,11 +353,12 @@ MIT License
 
 ### 2026-01-21
 
-#### 通义千问和通义万相集成
-- 🤖 集成通义千问 (Qwen) LLM 生成故事
+#### 阿里云百炼和通义万相集成
+- 🤖 集成阿里云百炼 (DashScope) 支持多种 LLM 生成故事
+- 🎯 支持 DeepSeek、通义千问、Kimi、GLM 等多种模型
 - 🎨 集成通义万相 (Wanx) AI 图片生成
 - ✅ 支持 LLM 自动降级到模板生成
-- 🔑 使用同一个 API Key（通义千问+万相）
+- 🔑 使用同一个 API Key（百炼+万相）
 
 #### 图片生成优化
 - 🎨 通义万相作为首选图片 API（稳定、高质量）
@@ -363,13 +367,14 @@ MIT License
 - 💾 优化缓存策略，支持断点续传
 
 #### LLM 集成
-- 🤖 支持通义千问和 OpenAI GPT-3.5
-- 🎯 优先使用通义千问（有免费额度）
-- 📝 从配置文件读取 API Key
+- 🤖 支持阿里云百炼（DeepSeek、通义千问、Kimi、GLM）和 OpenAI GPT
+- 🎯 优先使用阿里云百炼（有免费额度）
+- 📝 从配置文件读取 API Key 和模型配置
 - 🎬 LLM 生成按场景分段，兼容现有流程
+- ⚙️ 支持配置文件自定义模型选择
 
 #### 测试和文档
-- 🧪 添加通义千问 LLM 测试脚本
+- 🧪 添加阿里云百炼 LLM 测试脚本
 - 🧪 添加通义万相图片生成测试脚本
 - 📚 创建 LLM 集成指南 (docs/LLM_GUIDE.md)
 - 📝 更新配置说明和使用文档
