@@ -26,10 +26,10 @@ class LLMBase(ABC):
 class OpenAILLM(LLMBase):
     """OpenAI GPT 实现"""
     
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.api_url = "https://api.openai.com/v1/chat/completions"
-        self.model = "gpt-3.5-turbo"
+        self.model = model or "gpt-3.5-turbo"
         
         if not self.api_key:
             logger.warning("未设置 OpenAI API Key")
@@ -154,10 +154,12 @@ class OpenAILLM(LLMBase):
 class QwenLLM(LLMBase):
     """通义千问实现"""
     
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.api_key = api_key or os.getenv("QWEN_API_KEY")
         self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
-        self.model = "qwen-turbo"
+        # 默认使用 deepseek-v3.2，也可以通过参数或配置文件指定其他模型
+        # 推荐模型: deepseek-v3.2, qwen-plus, qwen-max, qwen-flash
+        self.model = model or os.getenv("QWEN_MODEL", "deepseek-v3.2")
         
         if not self.api_key:
             logger.warning("未设置通义千问 API Key")
@@ -229,20 +231,24 @@ class MultiLLMGenerator:
         
         story_config = config.get('story', {})
         
+        # 获取配置的模型名称
+        llm_model = story_config.get('llm_model', 'deepseek-v3.2')
+        
         # 尝试初始化通义千问（优先）
         qwen_key = story_config.get('qwen_api_key') or os.getenv("QWEN_API_KEY")
         if qwen_key:
             try:
-                qwen_llm = QwenLLM(qwen_key)
+                qwen_llm = QwenLLM(qwen_key, llm_model)
                 self.llms.append(("Qwen", qwen_llm))
             except:
                 pass
         
         # 尝试初始化 OpenAI
         openai_key = story_config.get('openai_api_key') or os.getenv("OPENAI_API_KEY")
+        openai_model = story_config.get('openai_model', 'gpt-3.5-turbo')
         if openai_key:
             try:
-                openai_llm = OpenAILLM(openai_key)
+                openai_llm = OpenAILLM(openai_key, openai_model)
                 self.llms.append(("OpenAI", openai_llm))
             except:
                 pass

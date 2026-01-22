@@ -115,8 +115,14 @@ python3 run.py --resume output/20260121_123456_标题
 # 复制配置示例
 cp config/config.yaml.example config/config.yaml
 
-# 编辑配置（可选：配置通义千问 API Key）
+# 编辑配置（可选：配置通义千问 API Key 和模型）
 vim config/config.yaml
+
+# 配置 LLM 模型（可选）
+# 在 config/config.yaml 中设置:
+# story:
+#   llm_model: deepseek-v3.2  # 推荐模型
+#   # 可选: deepseek-v3.2, qwen-plus, qwen-max, qwen-flash
 
 # 使用配置运行
 python3 run.py
