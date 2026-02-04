@@ -2,7 +2,6 @@
 视频合成服务
 """
 
-import moviepy
 import os
 import subprocess
 from typing import List, Optional
@@ -52,10 +51,12 @@ class VideoComposer:
         
         audio = None
         video = None
+        video_final = None
         
         try:
-            # 加载音频
-            audio = moviepy.AudioFileClip(audio_path)
+            # 加载音频 - moviepy 2.x 新 API
+            from moviepy import AudioFileClip, ImageClip, TextClip, CompositeVideoClip, concatenate_videoclips
+            audio = AudioFileClip(audio_path)
             duration = audio.duration
             logger.info(f"音频时长: {duration:.2f} 秒")
             
@@ -76,7 +77,7 @@ class VideoComposer:
             clips = []
             for i, img_path in enumerate(valid_images):
                 try:
-                    clip = moviepy.ImageClip(img_path)
+                    clip = ImageClip(img_path)
                     clip = clip.with_duration(time_per_image)
                     clip = clip.resized((self.config["width"], self.config["height"]))
                     clips.append(clip)
@@ -87,8 +88,9 @@ class VideoComposer:
                 raise VideoCompositionError("没有成功处理的图片片段")
             
             # 拼接并添加音频
-            video = moviepy.concatenate_videoclips(clips, method="compose")
+            video = concatenate_videoclips(clips, method="compose")
             video = video.with_audio(audio)
+            video_final = video
             
             # 判断使用哪种字幕方案
             if subtitle_path and os.path.exists(subtitle_path):
@@ -101,11 +103,17 @@ class VideoComposer:
                         os.remove(temp_output)
                 else:
                     # 方案1: 使用 MoviePy 添加字幕（默认）
-                    self._add_subtitle_with_moviepy(video, subtitle_path)
-                    self._render_video(video, output_path)
+                    video_with_subs = self._add_subtitle_with_moviepy(
+                        video,
+                        subtitle_path,
+                        TextClip,
+                        CompositeVideoClip,
+                    )
+                    video_final = video_with_subs
+                    self._render_video(video_final, output_path)
             else:
                 # 无字幕
-                self._render_video(video, output_path)
+                self._render_video(video_final, output_path)
             
             if not os.path.exists(output_path):
                 raise VideoCompositionError("视频文件生成失败")
@@ -121,15 +129,15 @@ class VideoComposer:
         finally:
             if audio:
                 audio.close()
+            if video_final and video_final is not video:
+                video_final.close()
             if video:
                 video.close()
     
-    def _add_subtitle_with_moviepy(self, video, subtitle_path: str):
+    def _add_subtitle_with_moviepy(self, video, subtitle_path: str, TextClip, CompositeVideoClip):
         """方案1: 使用 MoviePy 添加字幕"""
         logger.info("正在添加字幕 (MoviePy)...")
         try:
-            from moviepy import TextClip, CompositeVideoClip
-            
             subtitles = self._parse_srt(subtitle_path)
             subtitle_clips = []
             
@@ -165,14 +173,15 @@ class VideoComposer:
             logger.error("❌ ffmpeg 未安装，请安装后使用此功能")
             raise VideoCompositionError("ffmpeg 未安装")
         
-        # 使用绝对路径
+        # 使用绝对路径并转义（处理空格和特殊字符）
         subtitle_path_abs = os.path.abspath(subtitle_path)
+        subtitle_filter_path = self._escape_ffmpeg_path(subtitle_path_abs)
         
         # 构建 ffmpeg 命令 - 简化版本，不使用 force_style
         cmd = [
             'ffmpeg',
             '-i', video_path,
-            '-vf', f"subtitles={subtitle_path_abs}",
+            '-vf', f"subtitles='{subtitle_filter_path}'",
             '-c:a', 'copy',
             '-y',
             output_path
@@ -184,6 +193,17 @@ class VideoComposer:
         except subprocess.CalledProcessError as e:
             logger.error(f"❌ ffmpeg 烧录失败: {e.stderr}")
             raise VideoCompositionError(f"字幕烧录失败")
+
+    def _escape_ffmpeg_path(self, path: str) -> str:
+        """
+        转义 ffmpeg subtitles filter 中的路径
+        """
+        return (
+            path
+            .replace("\\", "\\\\")
+            .replace(":", "\\:")
+            .replace("'", "\\'")
+        )
     
     def _render_video_without_subtitle(self, video, output_path: str):
         """渲染无字幕视频（用于 ffmpeg 方案）"""
@@ -218,6 +238,7 @@ class VideoComposer:
         try:
             with open(srt_path, 'r', encoding='utf-8') as f:
                 content = f.read()
+            content = content.replace('\r\n', '\n').replace('\r', '\n')
             
             subtitles = []
             blocks = content.strip().split('\n\n')
