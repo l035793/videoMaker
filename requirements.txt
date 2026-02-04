@@ -6,3 +6,4 @@ moviepy
 tqdm
 pyyaml
 
+pytest

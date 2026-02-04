@@ -1,8 +1,8 @@
-# makeMoney 项目完整优化总结
+# videoMaker 项目完整优化总结
 
 ## 项目概述
 
-makeMoney 是一个短视频自动生成系统，从故事文案到成品视频一键完成。经过4个批次的优化和1个架构改进阶段，项目已从简单脚本演进为生产级系统。
+videoMaker 是一个短视频自动生成系统，从故事文案到成品视频一键完成。经过4个批次的优化和1个架构改进阶段，项目已从简单脚本演进为生产级系统。
 
 ## 优化历程
 
@@ -20,7 +20,7 @@ makeMoney 是一个短视频自动生成系统，从故事文案到成品视频�
 - 错误可追溯性提升 100%
 
 **关键文件**:
-- `src/logger.py` - 日志系统
+- `videoMaker/logger.py` - 日志系统
 - 所有 `services/*.py` - 异常处理
 
 ---
@@ -121,7 +121,7 @@ def generate_image(self, prompt: str, output_path: str, max_retries: int = 3) ->
 
 #### 1. 统一异常体系
 ```python
-MakeMoneyError          # 基础异常
+VideoMakerError          # 基础异常
 ├── ConfigError         # 配置错误
 ├── StoryGenerationError # 故事生成错误
 ├── TTSError            # TTS 错误
@@ -182,7 +182,7 @@ class VideoConfig:
 
 ### 优化前
 ```
-makeMoney/
+videoMaker/
 ├── main.py              # 单文件脚本
 ├── config.py            # 简单配置
 └── output/              # 输出目录
@@ -190,8 +190,8 @@ makeMoney/
 
 ### 优化后
 ```
-makeMoney/
-├── src/                    # 源代码
+videoMaker/
+├── videoMaker/                    # 源代码
 │   ├── exceptions.py      # 异常体系
 │   ├── constants.py       # 常量管理
 │   ├── models/            # 数据模型
@@ -437,8 +437,8 @@ MIT License
 
 ## 联系方式
 
-- GitHub: https://github.com/Dupenn/makeMoney
-- Issues: https://github.com/Dupenn/makeMoney/issues
+- GitHub: https://github.com/Dupenn/videoMaker
+- Issues: https://github.com/Dupenn/videoMaker/issues
 
 ---
 

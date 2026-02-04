@@ -2,7 +2,7 @@
 
 ## 概述
 
-完成了 makeMoney 项目的第一阶段架构优化，建立了统一的异常处理、常量管理和数据模型体系。
+完成了 videoMaker 项目的第一阶段架构优化，建立了统一的异常处理、常量管理和数据模型体系。
 
 ## 完成时间
 
@@ -15,7 +15,7 @@
 创建了9个自定义异常类，统一项目错误处理：
 
 ```python
-MakeMoneyError          # 基础异常类
+VideoMakerError          # 基础异常类
 ├── ConfigError         # 配置相关错误
 ├── StoryGenerationError # 故事生成错误
 ├── TTSError            # TTS 服务错误
@@ -151,27 +151,27 @@ class VideoConfig:
 ## 文件变更
 
 ### 新增文件
-- `src/exceptions.py` - 自定义异常类
-- `src/constants.py` - 常量定义
-- `src/models/__init__.py` - 数据模型包
-- `src/models/story.py` - 故事数据模型
-- `src/models/config.py` - 配置数据模型
+- `videoMaker/exceptions.py` - 自定义异常类
+- `videoMaker/constants.py` - 常量定义
+- `videoMaker/models/__init__.py` - 数据模型包
+- `videoMaker/models/story.py` - 故事数据模型
+- `videoMaker/models/config.py` - 配置数据模型
 - `test_architecture.py` - 架构测试脚本
 
 ### 修改文件
-- `src/services/tts.py` - 使用新异常和常量
-- `src/services/image.py` - 使用新异常和常量
-- `src/services/subtitle.py` - 使用新异常和常量
-- `src/services/video.py` - 使用新异常和常量
-- `src/config.py` - 使用新异常和常量
-- `src/auto_generate.py` - 使用新异常和常量
-- `src/story_generator.py` - 导入新异常和常量
+- `videoMaker/services/tts.py` - 使用新异常和常量
+- `videoMaker/services/image.py` - 使用新异常和常量
+- `videoMaker/services/subtitle.py` - 使用新异常和常量
+- `videoMaker/services/video.py` - 使用新异常和常量
+- `videoMaker/config.py` - 使用新异常和常量
+- `videoMaker/auto_generate.py` - 使用新异常和常量
+- `videoMaker/story_generator.py` - 导入新异常和常量
 
 ## 架构改进
 
 ### 之前
 ```
-src/
+videoMaker/
 ├── services/
 │   ├── tts.py (使用通用异常 ValueError, RuntimeError)
 │   ├── image.py (硬编码配置值)
@@ -181,7 +181,7 @@ src/
 
 ### 之后
 ```
-src/
+videoMaker/
 ├── exceptions.py (统一异常体系)
 ├── constants.py (集中常量管理)
 ├── models/ (数据模型)

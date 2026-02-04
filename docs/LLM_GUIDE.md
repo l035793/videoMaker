@@ -177,7 +177,7 @@ python3 run.py 温情感人 --keywords 母亲,误会,和解
 
 ### 添加新的 LLM
 
-1. 在 `src/services/llm.py` 中添加新类
+1. 在 `videoMaker/services/llm.py` 中添加新类
 2. 继承 `LLMBase`
 3. 实现 `generate_story()` 方法
 4. 在 `MultiLLMGenerator` 中注册

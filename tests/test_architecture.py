@@ -5,7 +5,7 @@
 """
 
 import sys
-sys.path.insert(0, 'src')
+sys.path.insert(0, 'videoMaker')
 
 from exceptions import *
 from constants import *
@@ -17,9 +17,9 @@ def test_exceptions():
     
     # 测试基础异常
     try:
-        raise MakeMoneyError("测试基础异常")
-    except MakeMoneyError as e:
-        print(f"  ✅ MakeMoneyError: {e}")
+        raise VideoMakerError("测试基础异常")
+    except VideoMakerError as e:
+        print(f"  ✅ VideoMakerError: {e}")
     
     # 测试配置异常
     try:

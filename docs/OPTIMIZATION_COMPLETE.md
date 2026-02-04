@@ -1,11 +1,11 @@
-# makeMoney 项目优化完成报告
+# videoMaker 项目优化完成报告
 
 ## 执行时间
 2026-01-21 14:30 - 14:45
 
 ## 优化概述
 
-成功完成 makeMoney 短视频自动生成系统的所有优化工作，包括4个批次的功能优化和1个阶段的架构改进。
+成功完成 videoMaker 短视频自动生成系统的所有优化工作，包括4个批次的功能优化和1个阶段的架构改进。
 
 ## 完成的优化任务
 
@@ -64,8 +64,8 @@
 ### 3. 项目结构
 
 ```
-makeMoney/
-├── src/                    # 源代码
+videoMaker/
+├── videoMaker/                    # 源代码
 │   ├── exceptions.py      # ✅ 新增：异常体系
 │   ├── constants.py       # ✅ 新增：常量管理
 │   ├── models/            # ✅ 新增：数据模型
@@ -92,7 +92,7 @@ makeMoney/
 $ python3 test_architecture.py
 
 🧪 测试异常类...
-  ✅ MakeMoneyError: 测试基础异常
+  ✅ VideoMakerError: 测试基础异常
   ✅ ConfigError: 测试配置异常
   ✅ ValidationError: 测试验证异常
 
@@ -148,12 +148,12 @@ $ python3 run.py --help
 ## 文件变更统计
 
 ### 新增文件 (11个)
-1. `src/exceptions.py` - 异常体系
-2. `src/constants.py` - 常量管理
-3. `src/models/__init__.py` - 数据模型包
-4. `src/models/story.py` - 故事模型
-5. `src/models/config.py` - 配置模型
-6. `src/logger.py` - 日志系统
+1. `videoMaker/exceptions.py` - 异常体系
+2. `videoMaker/constants.py` - 常量管理
+3. `videoMaker/models/__init__.py` - 数据模型包
+4. `videoMaker/models/story.py` - 故事模型
+5. `videoMaker/models/config.py` - 配置模型
+6. `videoMaker/logger.py` - 日志系统
 7. `docs/PHASE1_ARCHITECTURE.md` - 架构文档
 8. `docs/OPTIMIZATION_SUMMARY.md` - 优化总结
 9. `docs/OPTIMIZATION_COMPLETE.md` - 本文档
@@ -161,13 +161,13 @@ $ python3 run.py --help
 11. `run.py` - 启动脚本
 
 ### 修改文件 (8个)
-1. `src/services/tts.py` - 使用新异常和常量
-2. `src/services/image.py` - 使用新异常和常量
-3. `src/services/subtitle.py` - 使用新异常和常量
-4. `src/services/video.py` - 使用新异常和常量
-5. `src/config.py` - 使用新异常和常量
-6. `src/auto_generate.py` - 使用新异常和常量
-7. `src/story_generator.py` - 导入新异常和常量
+1. `videoMaker/services/tts.py` - 使用新异常和常量
+2. `videoMaker/services/image.py` - 使用新异常和常量
+3. `videoMaker/services/subtitle.py` - 使用新异常和常量
+4. `videoMaker/services/video.py` - 使用新异常和常量
+5. `videoMaker/config.py` - 使用新异常和常量
+6. `videoMaker/auto_generate.py` - 使用新异常和常量
+7. `videoMaker/story_generator.py` - 导入新异常和常量
 8. `README.md` - 更新文档
 
 ## 技术亮点

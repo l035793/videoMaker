@@ -1,4 +1,4 @@
-# makeMoney 项目开发规则
+# videoMaker 项目开发规则
 
 ## 📋 目录
 
@@ -67,7 +67,7 @@ def generate_image(self, prompt: str, output_path: str) -> Optional[str]:
 ### 1. 模块化设计
 
 ```
-src/
+videoMaker/
 ├── exceptions.py      # 统一异常定义
 ├── constants.py       # 常量集中管理
 ├── models/            # 数据模型
@@ -115,7 +115,7 @@ raise ValidationError("参数错误")
 ### 2. 异常层级
 
 ```
-MakeMoneyError (基类)
+VideoMakerError (基类)
 ├── ConfigError
 ├── StoryGenerationError
 ├── TTSError
@@ -541,4 +541,4 @@ feat: 添加 Pollinations 超限图片智能检测
 ---
 
 **最后更新**: 2026-01-21
-**维护者**: makeMoney Team
+**维护者**: videoMaker Team

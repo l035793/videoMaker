@@ -1,4 +1,4 @@
-# makeMoney - 短视频自动生成系统
+# videoMaker - 短视频自动生成系统
 
 自动生成短视频爆款故事，从文案到成品视频一键完成。
 
@@ -22,8 +22,8 @@
 
 ```bash
 # 克隆项目
-git clone https://github.com/Dupenn/makeMoney.git
-cd makeMoney
+git clone https://github.com/Dupenn/videoMaker.git
+cd videoMaker
 
 # 安装依赖
 pip install -r requirements.txt
@@ -207,8 +207,8 @@ output/
 ## 项目结构
 
 ```
-makeMoney/
-├── src/                    # 源代码
+videoMaker/
+├── videoMaker/                    # 源代码
 │   ├── auto_generate.py   # 主程序
 │   ├── story_generator.py # 文案生成
 │   ├── config.py          # 配置管理
@@ -427,5 +427,5 @@ MIT License
 
 ## 联系方式
 
-- GitHub: https://github.com/Dupenn/makeMoney
-- Issues: https://github.com/Dupenn/makeMoney/issues
+- GitHub: https://github.com/Dupenn/videoMaker
+- Issues: https://github.com/Dupenn/videoMaker/issues

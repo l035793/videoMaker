@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Optional
 
 
-def setup_logger(name: str = "makeMoney", log_dir: str = "logs") -> logging.Logger:
+def setup_logger(name: str = "videoMaker", log_dir: str = "logs") -> logging.Logger:
     """
     配置日志系统
     
