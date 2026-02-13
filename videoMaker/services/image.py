@@ -39,8 +39,8 @@ class QwenWanxAPI(ImageGeneratorBase):
                 from config import load_config
                 config = load_config("config/config.yaml")
                 api_key = config.get('story', {}).get('qwen_api_key')
-            except:
-                pass
+            except Exception as exc:
+                logger.warning(f"加载通义万相配置失败，将回退到环境变量: {exc}")
         
         self.api_key = api_key or os.getenv("DASHSCOPE_API_KEY") or os.getenv("QWEN_API_KEY")
         self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis"
