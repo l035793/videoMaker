@@ -382,7 +382,8 @@ class PollinationsAI(ImageGeneratorBase):
             try:
                 font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
                 font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
-            except:
+            except Exception as exc:
+                logger.debug(f"加载系统字体失败，回退默认字体: {exc}")
                 font_title = ImageFont.load_default()
                 font_keywords = ImageFont.load_default()
             
@@ -728,7 +729,8 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
             try:
                 font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
                 font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
-            except:
+            except Exception as exc:
+                logger.debug(f"加载系统字体失败，回退默认字体: {exc}")
                 font_title = ImageFont.load_default()
                 font_keywords = ImageFont.load_default()
             
