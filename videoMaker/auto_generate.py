@@ -15,7 +15,7 @@ from services.subtitle import SubtitleGenerator
 from services.video import VideoComposer
 from utils import create_project_dir, get_project_paths
 from logger import setup_logger
-from config import VIDEO_CONFIG
+from config import VIDEO_CONFIG, TTS_CONFIG, IMAGE_PARALLEL_WORKERS
 from exceptions import ValidationError, ResumeError
 from constants import STORY_TYPES, VOICE_TYPES, MIN_IMAGE_COUNT, MAX_IMAGE_COUNT
 
@@ -27,20 +27,38 @@ def validate_params(story_type: Optional[str], voice: str, num_images: int) -> N
     if story_type and story_type not in STORY_TYPES:
         raise ValidationError(f"无效的故事类型: {story_type}，可选: {', '.join(STORY_TYPES)}")
     
-    if voice not in VOICE_TYPES:
-        raise ValidationError(f"无效的语音类型: {voice}，可选: {', '.join(VOICE_TYPES)}")
+    valid_voices = set(VOICE_TYPES)
+    valid_voices.update(TTS_CONFIG.get("edge", {}).get("voices", {}).keys())
+    if voice not in valid_voices:
+        raise ValidationError(f"无效的语音类型: {voice}，可选: {', '.join(sorted(valid_voices))}")
     
     if not isinstance(num_images, int) or num_images < MIN_IMAGE_COUNT or num_images > MAX_IMAGE_COUNT:
         raise ValidationError(f"图片数量必须在 {MIN_IMAGE_COUNT}-{MAX_IMAGE_COUNT} 之间，当前: {num_images}")
 
 
-def check_resume(project_dir: str) -> Dict[str, bool]:
+def check_resume(project_dir: str, expected_images: Optional[int] = None) -> Dict[str, bool]:
     """检查可恢复的步骤"""
     paths = get_project_paths(project_dir)
+    if os.path.exists(paths['images_dir']):
+        existing_images = [f for f in os.listdir(paths['images_dir']) if f.endswith('.jpg')]
+    else:
+        existing_images = []
+
+    image_count = len(existing_images)
+
+    if expected_images:
+        expected_files = [f"scene_{i}.jpg" for i in range(1, expected_images + 1)]
+        images_complete = all(
+            os.path.exists(os.path.join(paths['images_dir'], name))
+            for name in expected_files
+        )
+    else:
+        images_complete = image_count > 0
     return {
         "story": os.path.exists(paths['story']),
         "audio": os.path.exists(paths['audio']),
-        "images": len([f for f in os.listdir(paths['images_dir']) if f.endswith('.jpg')]) > 0 if os.path.exists(paths['images_dir']) else False,
+        "images": images_complete,
+        "images_count": image_count,
         "subtitle": os.path.exists(paths['subtitle']),
         "video": os.path.exists(paths['video'])
     }
@@ -61,13 +79,21 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
         
         # 断点续传检查
         resume_status = {}
-        if resume_dir and os.path.exists(resume_dir):
-            resume_status = check_resume(resume_dir)
-            logger.info(f"检测到断点续传: {resume_dir}")
-            print(f"\n⚠️  检测到未完成的项目: {resume_dir}")
-            for step, completed in resume_status.items():
-                status = "✅" if completed else "❌"
-                print(f"  {status} {step}")
+        if resume_dir:
+            if os.path.exists(resume_dir):
+                resume_status = check_resume(resume_dir, expected_images=num_images)
+                logger.info(f"检测到断点续传: {resume_dir}")
+                print(f"\n⚠️  检测到未完成的项目: {resume_dir}")
+                for step, completed in resume_status.items():
+                    status = "✅" if completed else "❌"
+                    if step == "images":
+                        print(f"  {status} {step} ({resume_status.get('images_count', 0)}/{num_images})")
+                    elif step == "images_count":
+                        continue
+                    else:
+                        print(f"  {status} {step}")
+            else:
+                raise ResumeError(f"断点续传目录不存在: {resume_dir}")
         
         # 总进度条
         total_steps = 6
@@ -93,6 +119,7 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                     json.dump(story, f, ensure_ascii=False, indent=2)
             
             pbar.update(1)
+            pbar.update(1)  # 完成
             
             # 步骤2: 生成语音
             if resume_status.get("audio"):
@@ -116,16 +143,27 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 
                 # 使用故事标题和关键词生成更具体的 prompt
                 title = story['title']
-                keywords = story['keywords']
+                keywords = story.get('keywords', '')
                 
                 # 生成包含故事特定信息的 prompt，避免不同故事使用相同素材
-                prompts = [
+                primary_keyword = keywords.split(',')[0] if isinstance(keywords, str) and keywords else title
+                base_prompts = [
                     f"{title}, {keywords}, opening scene, Chinese style illustration, cinematic",
-                    f"{title}, {keywords.split(',')[0]}, dramatic moment, Chinese emotional scene",
-                    f"{title}, warm lighting, touching moment, Chinese family scene, high quality"
-                ][:num_images]
+                    f"{title}, {primary_keyword}, dramatic moment, Chinese emotional scene",
+                    f"{title}, warm lighting, touching moment, Chinese family scene, high quality",
+                ]
+                prompts = base_prompts[:]
+                for idx in range(len(base_prompts) + 1, num_images + 1):
+                    prompts.append(
+                        f"{title}, {keywords}, scene {idx}, Chinese style illustration, cinematic"
+                    )
+                prompts = prompts[:num_images]
                 
-                images = image_service.generate_images_parallel(prompts, paths['images_dir'], max_workers=3)
+                images = image_service.generate_images_parallel(
+                    prompts,
+                    paths['images_dir'],
+                    max_workers=IMAGE_PARALLEL_WORKERS,
+                )
                 
                 if not images:
                     raise RuntimeError("所有图片生成失败")
@@ -141,7 +179,11 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 print("\n【步骤 4/6】生成字幕...")
                 subtitle_gen = SubtitleGenerator()
                 with tqdm(total=1, desc="字幕生成", leave=False) as sub_pbar:
-                    subtitle_gen.generate(story['content'], paths['subtitle'])
+                    subtitle_gen.generate(
+                        story['content'],
+                        paths['subtitle'],
+                        audio_path=paths['audio'] if os.path.exists(paths['audio']) else None,
+                    )
                     sub_pbar.update(1)
             
             pbar.update(1)
@@ -159,7 +201,6 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 video_composer.compose(images, paths['audio'], paths['video'], paths['subtitle'], use_ffmpeg)
             
             pbar.update(1)
-            pbar.update(1)  # 完成
         
         # 完成
         print("\n" + "=" * 60)
@@ -226,12 +267,16 @@ def main():
                 print("  python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响")
                 return
             elif args[i] == "--resume":
+                if i + 1 >= len(args):
+                    raise ValueError("--resume 需要提供目录路径")
                 resume_dir = args[i + 1]
                 i += 2
             elif args[i] == "--ffmpeg-subtitle":
                 use_ffmpeg_subtitle = True
                 i += 1
             elif args[i] == "--keywords":
+                if i + 1 >= len(args):
+                    raise ValueError("--keywords 需要提供关键字列表")
                 keywords = args[i + 1]
                 i += 2
             elif i == 0 and args[i] in STORY_TYPES:
@@ -244,7 +289,7 @@ def main():
                 num_images = int(args[i])
                 i += 1
             else:
-                i += 1
+                raise ValueError(f"无法解析参数: {args[i]}")
         
         generate_video(story_type, voice, num_images, resume_dir, use_ffmpeg_subtitle, keywords)
         

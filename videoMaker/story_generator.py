@@ -4,16 +4,9 @@ import sys
 import re
 from typing import Optional
 from exceptions import StoryGenerationError, ValidationError
-from constants import STORY_TYPES
+from logger import setup_logger
 
-# 尝试导入 LLM 服务（可选）
-try:
-    from services.llm import get_llm_generator
-    LLM_AVAILABLE = True
-except ImportError:
-    LLM_AVAILABLE = False
-    logger = None
-
+logger = setup_logger()
 
 # 常用中文名字库
 CHINESE_NAMES = {
@@ -120,7 +113,7 @@ def replace_placeholders(content: str) -> str:
     return result
 
 
-STORY_TYPES = {
+STORY_TEMPLATES = {
     "逆袭爽文": [
         {
             "title": "婆婆逼我离婚，三年后她跪求我回家",
@@ -318,7 +311,11 @@ Colors make the world beautiful! 颜色让世界变得美丽！""",
 }
 
 
-def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = None, use_llm: bool = True) -> dict:
+def generate_story(
+    story_type: Optional[str] = None,
+    keywords: Optional[str] = None,
+    use_llm: Optional[bool] = None,
+) -> dict:
     """
     生成短视频爆款故事
     
@@ -330,9 +327,18 @@ def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = N
     Returns:
         包含 title, content, keywords 的故事字典
     """
-    # 尝试使用 LLM 生成
-    if use_llm and LLM_AVAILABLE:
+    if use_llm is None:
         try:
+            from config import load_config
+            config = load_config("config/config.yaml")
+            use_llm = config.get("story", {}).get("use_llm", True)
+        except Exception:
+            use_llm = True
+
+    # 尝试使用 LLM 生成
+    if use_llm:
+        try:
+            from services.llm import get_llm_generator
             llm_generator = get_llm_generator()
             llm_story = llm_generator.generate_story(
                 story_type or "逆袭爽文", 
@@ -344,22 +350,24 @@ def generate_story(story_type: Optional[str] = None, keywords: Optional[str] = N
                 llm_story["content"] = replace_placeholders(llm_story["content"])
                 llm_story["title"] = replace_placeholders(llm_story["title"])
                 return llm_story
+        except ImportError as e:
+            logger.warning(f"⚠️  LLM 模块不可用，使用预设模板: {e}")
         except Exception as e:
-            if logger:
-                logger.warning(f"⚠️  LLM 生成失败，使用预设模板: {e}")
+            logger.warning(f"⚠️  LLM 生成失败，使用预设模板: {e}")
     
     # LLM 失败或未启用，使用预设模板
     # 如果提供了关键字，生成自定义故事
-    if keywords:
+    if keywords and keywords.strip():
         story = generate_story_from_keywords(keywords, story_type)
     else:
         # 否则从预设模板中随机选择
-        if story_type and story_type in STORY_TYPES:
-            stories = STORY_TYPES[story_type]
+        if story_type and story_type in STORY_TEMPLATES:
+            stories = STORY_TEMPLATES[story_type]
         else:
-            stories = [story for stories_list in STORY_TYPES.values() for story in stories_list]
+            stories = [story for stories_list in STORY_TEMPLATES.values() for story in stories_list]
         
-        story = random.choice(stories)
+        import copy
+        story = copy.deepcopy(random.choice(stories))
     
     # 替换占位符
     story["content"] = replace_placeholders(story["content"])
@@ -379,7 +387,9 @@ def generate_story_from_keywords(keywords: str, story_type: Optional[str] = None
     Returns:
         生成的故事字典
     """
-    keyword_list = [k.strip() for k in keywords.split(',')]
+    keyword_list = [k.strip() for k in keywords.split(',') if k.strip()]
+    if not keyword_list:
+        raise ValidationError("关键字不能为空")
     
     # 根据故事类型选择模板
     if story_type == "逆袭爽文":
@@ -629,8 +639,8 @@ def main():
     story_type = sys.argv[1] if len(sys.argv) > 1 else None
     keywords = sys.argv[2] if len(sys.argv) > 2 else None
     
-    if story_type and story_type not in STORY_TYPES and story_type != "--keywords":
-        print(f"可用的故事类型: {', '.join(STORY_TYPES.keys())}")
+    if story_type and story_type not in STORY_TEMPLATES and story_type != "--keywords":
+        print(f"可用的故事类型: {', '.join(STORY_TEMPLATES.keys())}")
         print("\n使用关键字生成:")
         print("  python3 main.py [故事类型] --keywords 关键字1,关键字2,关键字3")
         print("\n示例:")

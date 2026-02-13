@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from typing import Dict
 from logger import setup_logger
+from constants import MAX_FILENAME_LENGTH
 
 logger = setup_logger()
 
@@ -28,8 +29,8 @@ def sanitize_filename(filename: str) -> str:
         raise ValueError("文件名不能为空")
     
     filename = re.sub(r'[<>:"/\\|?*]', '', filename)
-    if len(filename) > 50:
-        filename = filename[:50]
+    if len(filename) > MAX_FILENAME_LENGTH:
+        filename = filename[:MAX_FILENAME_LENGTH]
     
     if not filename.strip():
         raise ValueError("清理后的文件名为空")

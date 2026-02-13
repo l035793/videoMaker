@@ -13,6 +13,87 @@ from exceptions import StoryGenerationError
 logger = setup_logger()
 
 
+def _build_prompt_common(story_type: str, keywords: Optional[str], num_scenes: int) -> str:
+    """构建通用 prompt"""
+    base_prompt = f"""请创作一个{story_type}类型的短视频故事。
+
+要求：
+1. 故事长度：300-500字
+2. 场景数量：{num_scenes}个（每个场景用空行分隔）
+3. 情节紧凑，有冲突和反转
+4. 适合短视频呈现
+5. 语言口语化，接地气
+6. 每个场景独立成段，场景之间用空行分隔
+"""
+    
+    if keywords:
+        base_prompt += f"\n关键元素：{keywords}\n"
+    
+    base_prompt += """
+请按以下格式输出：
+
+标题：[故事标题]
+
+场景1：
+[第一个场景的内容，80-150字]
+
+场景2：
+[第二个场景的内容，80-150字]
+
+场景3：
+[第三个场景的内容，80-150字]
+
+关键词：[3-5个关键词，逗号分隔]
+
+注意：每个场景要独立完整，场景之间用空行分隔。
+"""
+    
+    return base_prompt
+
+
+def _parse_story_common(content: str) -> Dict[str, str]:
+    """解析 LLM 返回的故事"""
+    lines = content.strip().split('\n')
+    
+    title = ""
+    scenes = []
+    keywords = ""
+    current_scene = []
+    
+    for line in lines:
+        line = line.strip()
+        
+        if line.startswith("标题：") or line.startswith("标题:"):
+            title = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+        elif line.startswith("场景") and ("：" in line or ":" in line):
+            # 保存上一个场景
+            if current_scene:
+                scenes.append("\n".join(current_scene))
+                current_scene = []
+            # 处理同一行的场景内容
+            scene_text = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+            if scene_text:
+                current_scene.append(scene_text)
+        elif line.startswith("关键词：") or line.startswith("关键词:"):
+            keywords = line.split("：", 1)[-1].split(":", 1)[-1].strip()
+        elif line and not line.startswith("注意"):
+            # 收集场景内容
+            current_scene.append(line)
+    
+    # 保存最后一个场景
+    if current_scene:
+        scenes.append("\n".join(current_scene))
+    
+    # 用双换行符连接场景
+    story_content = "\n\n".join(scenes) if scenes else "\n\n".join(current_scene)
+    
+    return {
+        "title": title or "AI生成故事",
+        "content": story_content,
+        "keywords": keywords or "AI, 故事"
+    }
+
+
 class LLMBase(ABC):
     """大模型基类"""
     
@@ -77,78 +158,11 @@ class OpenAILLM(LLMBase):
     
     def _build_prompt(self, story_type: str, keywords: Optional[str], num_scenes: int) -> str:
         """构建 prompt"""
-        base_prompt = f"""请创作一个{story_type}类型的短视频故事。
-
-要求：
-1. 故事长度：300-500字
-2. 场景数量：{num_scenes}个（每个场景用空行分隔）
-3. 情节紧凑，有冲突和反转
-4. 适合短视频呈现
-5. 语言口语化，接地气
-6. 每个场景独立成段，场景之间用空行分隔
-"""
-        
-        if keywords:
-            base_prompt += f"\n关键元素：{keywords}\n"
-        
-        base_prompt += f"""
-请按以下格式输出：
-
-标题：[故事标题]
-
-场景1：
-[第一个场景的内容，80-150字]
-
-场景2：
-[第二个场景的内容，80-150字]
-
-场景3：
-[第三个场景的内容，80-150字]
-
-关键词：[3-5个关键词，逗号分隔]
-
-注意：每个场景要独立完整，场景之间用空行分隔。
-"""
-        
-        return base_prompt
+        return _build_prompt_common(story_type, keywords, num_scenes)
     
     def _parse_story(self, content: str) -> Dict[str, str]:
         """解析 LLM 返回的故事"""
-        lines = content.strip().split('\n')
-        
-        title = ""
-        scenes = []
-        keywords = ""
-        current_scene = []
-        
-        for line in lines:
-            line = line.strip()
-            
-            if line.startswith("标题：") or line.startswith("标题:"):
-                title = line.split("：", 1)[-1].split(":", 1)[-1].strip()
-            elif line.startswith("场景") and ("：" in line or ":" in line):
-                # 保存上一个场景
-                if current_scene:
-                    scenes.append("\n".join(current_scene))
-                    current_scene = []
-            elif line.startswith("关键词：") or line.startswith("关键词:"):
-                keywords = line.split("：", 1)[-1].split(":", 1)[-1].strip()
-            elif line and not line.startswith("注意"):
-                # 收集场景内容
-                current_scene.append(line)
-        
-        # 保存最后一个场景
-        if current_scene:
-            scenes.append("\n".join(current_scene))
-        
-        # 用双换行符连接场景
-        story_content = "\n\n".join(scenes) if scenes else "\n\n".join(current_scene)
-        
-        return {
-            "title": title or "AI生成故事",
-            "content": story_content,
-            "keywords": keywords or "AI, 故事"
-        }
+        return _parse_story_common(content)
 
 
 class DashScopeLLM(LLMBase):
@@ -215,11 +229,11 @@ class DashScopeLLM(LLMBase):
     
     def _build_prompt(self, story_type: str, keywords: Optional[str], num_scenes: int) -> str:
         """构建 prompt（与 OpenAI 相同）"""
-        return OpenAILLM(None)._build_prompt(story_type, keywords, num_scenes)
+        return _build_prompt_common(story_type, keywords, num_scenes)
     
     def _parse_story(self, content: str) -> Dict[str, str]:
         """解析故事（与 OpenAI 相同）"""
-        return OpenAILLM(None)._parse_story(content)
+        return _parse_story_common(content)
 
 
 class MultiLLMGenerator:
@@ -237,28 +251,40 @@ class MultiLLMGenerator:
                 config = {}
         
         story_config = config.get('story', {})
+        llm_service = (story_config.get('llm_service') or 'auto').lower()
         
         # 获取配置的模型名称
         llm_model = story_config.get('llm_model', 'deepseek-v3.2')
         
-        # 尝试初始化阿里云百炼（优先）
+        # 收集可用 LLM
         dashscope_key = story_config.get('qwen_api_key') or os.getenv("QWEN_API_KEY") or os.getenv("DASHSCOPE_API_KEY")
-        if dashscope_key:
-            try:
-                dashscope_llm = DashScopeLLM(dashscope_key, llm_model)
-                self.llms.append(("DashScope", dashscope_llm))
-            except:
-                pass
-        
-        # 尝试初始化 OpenAI
         openai_key = story_config.get('openai_api_key') or os.getenv("OPENAI_API_KEY")
         openai_model = story_config.get('openai_model', 'gpt-3.5-turbo')
-        if openai_key:
-            try:
-                openai_llm = OpenAILLM(openai_key, openai_model)
-                self.llms.append(("OpenAI", openai_llm))
-            except:
-                pass
+
+        def add_dashscope():
+            if dashscope_key:
+                try:
+                    dashscope_llm = DashScopeLLM(dashscope_key, llm_model)
+                    self.llms.append(("DashScope", dashscope_llm))
+                except:
+                    pass
+
+        def add_openai():
+            if openai_key:
+                try:
+                    openai_llm = OpenAILLM(openai_key, openai_model)
+                    self.llms.append(("OpenAI", openai_llm))
+                except:
+                    pass
+
+        if llm_service in ("qwen", "dashscope", "aliyun"):
+            add_dashscope()
+        elif llm_service in ("openai",):
+            add_openai()
+        else:
+            # auto / multi / unknown: 先 DashScope 再 OpenAI
+            add_dashscope()
+            add_openai()
         
         if not self.llms:
             logger.warning("⚠️  未配置任何 LLM API Key，将使用预设模板")

@@ -11,10 +11,10 @@ import base64
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from abc import ABC, abstractmethod
 from PIL import Image, ImageDraw, ImageFont
-from config import IMAGE_SERVICE, IMAGE_CONFIG
+from config import IMAGE_SERVICE, IMAGE_CONFIG, IMAGE_CACHE_DIR, IMAGE_CACHE_ENABLED
 from logger import setup_logger
 from exceptions import ImageGenerationError, ValidationError
-from constants import CACHE_DIR, MAX_RETRIES, RETRY_DELAY, DEFAULT_PARALLEL_WORKERS
+from constants import MAX_RETRIES, RETRY_DELAY, DEFAULT_PARALLEL_WORKERS
 
 logger = setup_logger()
 
@@ -43,7 +43,8 @@ class QwenWanxAPI(ImageGeneratorBase):
         
         self.api_key = api_key or os.getenv("DASHSCOPE_API_KEY") or os.getenv("QWEN_API_KEY")
         self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text2image/image-synthesis"
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
         self.pending_tasks = {}  # 存储待处理任务 {task_id: (prompt, output_path, cache_path)}
     
@@ -63,7 +64,7 @@ class QwenWanxAPI(ImageGeneratorBase):
         
         # 检查缓存
         cache_path = self._get_cache_path(prompt)
-        if os.path.exists(cache_path):
+        if self.cache_enabled and os.path.exists(cache_path):
             logger.info(f"✅ 使用缓存图片: {prompt[:50]}...")
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             import shutil
@@ -153,8 +154,9 @@ class QwenWanxAPI(ImageGeneratorBase):
                         img = PILImage.open(output_path)
                         img.verify()
                         
-                        import shutil
-                        shutil.copy(output_path, cache_path)
+                        if self.cache_enabled:
+                            import shutil
+                            shutil.copy(output_path, cache_path)
                         
                         logger.info(f"✅ 任务完成: {task_id[:8]}... -> {output_path}")
                         results[task_id] = output_path
@@ -197,7 +199,8 @@ class PollinationsAI(ImageGeneratorBase):
     
     def __init__(self):
         self.config = IMAGE_CONFIG["pollinations"]
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_key(self, prompt):
@@ -218,7 +221,7 @@ class PollinationsAI(ImageGeneratorBase):
         
         # 检查缓存（基于完整 prompt 的 MD5）
         cache_path = self._get_cache_path(prompt)
-        if os.path.exists(cache_path):
+        if self.cache_enabled and os.path.exists(cache_path):
             logger.info(f"✅ 使用缓存图片: {prompt[:50]}...")
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             import shutil
@@ -278,9 +281,10 @@ class PollinationsAI(ImageGeneratorBase):
                     raise ImageGenerationError("图片格式无效")
                 
                 # 保存到缓存
-                import shutil
-                shutil.copy(output_path, cache_path)
-                logger.info(f"💾 图片已缓存")
+                if self.cache_enabled:
+                    import shutil
+                    shutil.copy(output_path, cache_path)
+                    logger.info(f"💾 图片已缓存")
                 
                 logger.info(f"✅ Pollinations 图片生成成功")
                 return output_path
@@ -390,7 +394,8 @@ class CraiyonAI(ImageGeneratorBase):
     
     def __init__(self):
         self.api_url = "https://api.craiyon.com/v3"
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_path(self, prompt):
@@ -403,7 +408,7 @@ class CraiyonAI(ImageGeneratorBase):
         
         # 检查缓存
         cache_path = self._get_cache_path(prompt)
-        if os.path.exists(cache_path):
+        if self.cache_enabled and os.path.exists(cache_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
             import shutil
             shutil.copy(cache_path, output_path)
@@ -431,8 +436,9 @@ class CraiyonAI(ImageGeneratorBase):
                     f.write(img_data)
                 
                 # 保存到缓存
-                import shutil
-                shutil.copy(output_path, cache_path)
+                if self.cache_enabled:
+                    import shutil
+                    shutil.copy(output_path, cache_path)
                 
                 logger.info(f"✅ Craiyon 图片生成成功")
                 return output_path
@@ -452,7 +458,8 @@ class UnsplashAPI(ImageGeneratorBase):
         # Unsplash 公开 API，无需 key 也能用（有限制）
         self.api_url = "https://source.unsplash.com/1080x1920"
         self.search_url = "https://api.unsplash.com/search/photos"
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_path(self, prompt):
@@ -465,7 +472,7 @@ class UnsplashAPI(ImageGeneratorBase):
         
         # 检查缓存
         cache_path = self._get_cache_path(prompt)
-        if os.path.exists(cache_path):
+        if self.cache_enabled and os.path.exists(cache_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
             import shutil
             shutil.copy(cache_path, output_path)
@@ -487,8 +494,9 @@ class UnsplashAPI(ImageGeneratorBase):
                 f.write(response.content)
             
             # 保存到缓存
-            import shutil
-            shutil.copy(output_path, cache_path)
+            if self.cache_enabled:
+                import shutil
+                shutil.copy(output_path, cache_path)
             
             logger.info(f"✅ Unsplash 图片获取成功")
             return output_path
@@ -505,7 +513,8 @@ class HuggingFaceAPI(ImageGeneratorBase):
         self.api_key = api_key or os.getenv("HUGGINGFACE_API_KEY")
         # 使用 CompVis 的原始模型
         self.api_url = "https://api-inference.huggingface.co/models/CompVis/stable-diffusion-v1-4"
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
         
         if not self.api_key:
@@ -524,7 +533,7 @@ class HuggingFaceAPI(ImageGeneratorBase):
         
         # 检查缓存
         cache_path = self._get_cache_path(prompt)
-        if os.path.exists(cache_path):
+        if self.cache_enabled and os.path.exists(cache_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
             import shutil
             shutil.copy(cache_path, output_path)
@@ -549,8 +558,9 @@ class HuggingFaceAPI(ImageGeneratorBase):
                 f.write(response.content)
             
             # 保存到缓存
-            import shutil
-            shutil.copy(output_path, cache_path)
+            if self.cache_enabled:
+                import shutil
+                shutil.copy(output_path, cache_path)
             
             logger.info(f"✅ Hugging Face 图片生成成功")
             return output_path
@@ -570,7 +580,8 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
             ("Craiyon", CraiyonAI()),         # 备用：AI 生成，慢但稳定
             ("Pollinations", PollinationsAI()),  # 最后：可能超限
         ]
-        self.cache_dir = CACHE_DIR
+        self.cache_dir = IMAGE_CACHE_DIR
+        self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
@@ -618,13 +629,13 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
                     result = api.generate_image(prompt, output_path, max_retries=1)
                     
                     if result:
-                        # 如果是通义万相，result 是 task_id；其他 API 直接返回路径
-                        if api_name == "QwenWanx" and isinstance(result, str) and len(result) > 20:
+                        # 通义万相可能返回 task_id 或已完成的文件路径
+                        if api_name == "QwenWanx" and isinstance(result, str) and not os.path.exists(result):
                             # 是 task_id，需要后续轮询
                             task_info.append((api_name, api, prompt, output_path, result))
                             logger.info(f"✅ {api_name} 任务已提交")
                         else:
-                            # 其他 API 已完成
+                            # 其他 API 或通义万相已完成
                             task_info.append((api_name, None, prompt, output_path, result))
                             logger.info(f"✅ {api_name} 生成成功！")
                         submitted = True
@@ -660,14 +671,15 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
         # 第三步：收集最终结果
         results = []
         for i, (api_name, api, prompt, output_path, result) in enumerate(task_info, 1):
-            if result and os.path.exists(result if isinstance(result, str) else output_path):
-                results.append(result if isinstance(result, str) else output_path)
+            if isinstance(result, str) and os.path.exists(result):
+                results.append(result)
                 logger.info(f"✅ 图片 {i}/{len(prompts)} 完成")
-            else:
-                # 失败，生成备用封面
-                logger.warning(f"⚠️  图片 {i} 最终失败，生成备用封面")
-                backup = self.generate_simple_cover(f"场景 {i}", prompt[:20], output_path)
-                results.append(backup)
+                continue
+
+            # 失败或仍是 task_id，生成备用封面
+            logger.warning(f"⚠️  图片 {i} 最终失败，生成备用封面")
+            backup = self.generate_simple_cover(f"场景 {i}", prompt[:20], output_path)
+            results.append(backup)
         
         return results
     

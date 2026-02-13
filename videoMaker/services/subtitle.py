@@ -15,7 +15,13 @@ logger = setup_logger()
 class SubtitleGenerator:
     """字幕生成器"""
     
-    def generate(self, text: str, output_path: str, audio_duration: Optional[float] = None) -> str:
+    def generate(
+        self,
+        text: str,
+        output_path: str,
+        audio_duration: Optional[float] = None,
+        audio_path: Optional[str] = None,
+    ) -> str:
         """
         生成 SRT 字幕
         
@@ -23,6 +29,7 @@ class SubtitleGenerator:
             text: 文本内容
             output_path: 输出文件路径
             audio_duration: 音频时长（秒），None则自动估算
+            audio_path: 音频文件路径（可选，用于自动读取时长）
             
         Returns:
             生成的字幕文件路径
@@ -40,13 +47,25 @@ class SubtitleGenerator:
         try:
             logger.info("开始生成字幕...")
             
-            sentences = re.split(r'[。！？\n]+', text)
+            sentences = re.split(r'[。！？.!?\n]+', text)
             sentences = [s.strip() for s in sentences if s.strip()]
             
             if not sentences:
                 raise ValidationError("没有有效的句子可生成字幕")
             
-            if audio_duration:
+            if audio_duration is None and audio_path and os.path.exists(audio_path):
+                try:
+                    from moviepy.editor import AudioFileClip
+                    audio = AudioFileClip(audio_path)
+                    try:
+                        audio_duration = audio.duration
+                        logger.info(f"从音频读取时长: {audio_duration:.2f} 秒")
+                    finally:
+                        audio.close()
+                except Exception as e:
+                    logger.warning(f"⚠️  读取音频时长失败，使用估算值: {e}")
+
+            if audio_duration and audio_duration > 0:
                 time_per_sentence = audio_duration / len(sentences)
             else:
                 total_chars = sum(len(s) for s in sentences)

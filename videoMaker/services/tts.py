@@ -29,7 +29,7 @@ class EdgeTTS(TTSBase):
         try:
             import edge_tts
             self.edge_tts = edge_tts
-            self.voices = VOICE_MAPPING
+            self.voices = TTS_CONFIG.get("edge", {}).get("voices", VOICE_MAPPING)
         except ImportError as e:
             logger.error(f"导入 edge_tts 失败: {e}")
             raise TTSError(f"导入 edge_tts 失败: {e}")

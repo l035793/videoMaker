@@ -3,6 +3,7 @@
 """
 
 import os
+import copy
 import yaml
 from typing import Dict, Any
 from exceptions import ConfigError
@@ -39,21 +40,32 @@ DEFAULT_CONFIG = {
 }
 
 
-def load_config(config_path: str = "config.yaml") -> Dict[str, Any]:
+def load_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
     """加载配置文件"""
     try:
-        if os.path.exists(config_path):
-            with open(config_path, 'r', encoding='utf-8') as f:
-                user_config = yaml.safe_load(f)
+        candidate_paths = []
+        if config_path:
+            candidate_paths.append(config_path)
+        candidate_paths.extend(["config/config.yaml", "config.yaml"])
+
+        config_file = None
+        for path in candidate_paths:
+            if os.path.exists(path):
+                config_file = path
+                break
+
+        if config_file:
+            with open(config_file, 'r', encoding='utf-8') as f:
+                user_config = yaml.safe_load(f) or {}
                 # 合并配置
-                config = DEFAULT_CONFIG.copy()
+                config = copy.deepcopy(DEFAULT_CONFIG)
                 for key, value in user_config.items():
                     if isinstance(value, dict) and key in config:
                         config[key].update(value)
                     else:
                         config[key] = value
                 return config
-        return DEFAULT_CONFIG
+        return copy.deepcopy(DEFAULT_CONFIG)
     except Exception as e:
         raise ConfigError(f"配置文件加载失败: {e}")
 
@@ -74,10 +86,13 @@ IMAGE_CONFIG = {
         "height": _config["image"]["height"]
     }
 }
+IMAGE_PARALLEL_WORKERS = _config["image"].get("parallel_workers", 3)
+IMAGE_CACHE_ENABLED = _config["image"].get("cache_enabled", True)
 
 # 视频配置
 VIDEO_CONFIG = _config["video"]
 
 # 输出目录配置
 OUTPUT_BASE_DIR = _config["output"]["base_dir"]
-
+# 图片缓存目录
+IMAGE_CACHE_DIR = os.path.join(_config["output"]["cache_dir"], "images")
