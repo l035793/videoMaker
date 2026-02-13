@@ -55,7 +55,10 @@ class SubtitleGenerator:
             
             if audio_duration is None and audio_path and os.path.exists(audio_path):
                 try:
-                    from moviepy.editor import AudioFileClip
+                    try:
+                        from moviepy import AudioFileClip
+                    except ImportError:
+                        from moviepy.editor import AudioFileClip
                     audio = AudioFileClip(audio_path)
                     try:
                         audio_duration = audio.duration

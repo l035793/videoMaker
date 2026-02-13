@@ -3,6 +3,7 @@
 从故事文案到成品视频一键生成
 """
 
+import argparse
 import sys
 import json
 import os
@@ -96,18 +97,18 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 raise ResumeError(f"断点续传目录不存在: {resume_dir}")
         
         # 总进度条
-        total_steps = 6
+        total_steps = 5
         with tqdm(total=total_steps, desc="总进度", unit="步") as pbar:
             
             # 步骤1: 生成故事文案
             if resume_status.get("story"):
-                print("\n【步骤 1/6】加载已有故事文案...")
+                print("\n【步骤 1/5】加载已有故事文案...")
                 paths = get_project_paths(resume_dir)
                 with open(paths['story'], 'r', encoding='utf-8') as f:
                     story = json.load(f)
                 project_dir = resume_dir
             else:
-                print("\n【步骤 1/6】生成故事文案...")
+                print("\n【步骤 1/5】生成故事文案...")
                 story = generate_story(story_type, keywords)
                 print(f"✅ 标题: {story['title']}")
                 print(f"✅ 字数: {len(story['content'])} 字")
@@ -119,13 +120,12 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                     json.dump(story, f, ensure_ascii=False, indent=2)
             
             pbar.update(1)
-            pbar.update(1)  # 完成
             
             # 步骤2: 生成语音
             if resume_status.get("audio"):
-                print("\n【步骤 2/6】跳过语音生成（已存在）...")
+                print("\n【步骤 2/5】跳过语音生成（已存在）...")
             else:
-                print("\n【步骤 2/6】生成语音...")
+                print("\n【步骤 2/5】生成语音...")
                 tts_service = get_tts_service()
                 with tqdm(total=1, desc="语音生成", leave=False) as sub_pbar:
                     tts_service.text_to_speech(story['content'], paths['audio'], voice)
@@ -135,10 +135,10 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
             
             # 步骤3: 并行生成图片
             if resume_status.get("images"):
-                print("\n【步骤 3/6】跳过图片生成（已存在）...")
+                print("\n【步骤 3/5】跳过图片生成（已存在）...")
                 images = [f"{paths['images_dir']}/scene_{i}.jpg" for i in range(1, num_images + 1)]
             else:
-                print(f"\n【步骤 3/6】并行生成 {num_images} 张配图...")
+                print(f"\n【步骤 3/5】并行生成 {num_images} 张配图...")
                 image_service = get_image_service()
                 
                 # 使用故事标题和关键词生成更具体的 prompt
@@ -174,9 +174,9 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
             
             # 步骤4: 生成字幕
             if resume_status.get("subtitle"):
-                print("\n【步骤 4/6】跳过字幕生成（已存在）...")
+                print("\n【步骤 4/5】跳过字幕生成（已存在）...")
             else:
-                print("\n【步骤 4/6】生成字幕...")
+                print("\n【步骤 4/5】生成字幕...")
                 subtitle_gen = SubtitleGenerator()
                 with tqdm(total=1, desc="字幕生成", leave=False) as sub_pbar:
                     subtitle_gen.generate(
@@ -190,9 +190,9 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
             
             # 步骤5: 合成视频
             if resume_status.get("video"):
-                print("\n【步骤 5/6】跳过视频合成（已存在）...")
+                print("\n【步骤 5/5】跳过视频合成（已存在）...")
             else:
-                print("\n【步骤 5/6】合成视频...")
+                print("\n【步骤 5/5】合成视频...")
                 video_composer = VideoComposer()
                 # 优先使用命令行参数，否则使用配置文件
                 use_ffmpeg = use_ffmpeg_subtitle if use_ffmpeg_subtitle is not None else VIDEO_CONFIG.get("use_ffmpeg_subtitle", False)
@@ -231,67 +231,57 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
         raise
 
 
+def parse_cli_args(argv: List[str]) -> argparse.Namespace:
+    """解析命令行参数"""
+    parser = argparse.ArgumentParser(
+        prog="auto_generate.py",
+        description="短视频自动生成工具",
+    )
+    parser.add_argument(
+        "story_type",
+        nargs="?",
+        default=None,
+        help=f"故事类型（可选值: {', '.join(STORY_TYPES)}）",
+    )
+    parser.add_argument(
+        "voice",
+        nargs="?",
+        default="女声-温柔",
+        help=f"语音类型（示例: {', '.join(VOICE_TYPES)}）",
+    )
+    parser.add_argument(
+        "num_images",
+        nargs="?",
+        type=int,
+        default=3,
+        help=f"图片数量（{MIN_IMAGE_COUNT}-{MAX_IMAGE_COUNT}）",
+    )
+    parser.add_argument("--resume", help="断点续传目录")
+    parser.add_argument(
+        "--ffmpeg-subtitle",
+        dest="use_ffmpeg_subtitle",
+        action="store_const",
+        const=True,
+        default=None,
+        help="使用 ffmpeg 烧录字幕（需安装 ffmpeg）",
+    )
+    parser.add_argument("--keywords", help="根据关键字生成故事（逗号分隔）")
+
+    return parser.parse_args(argv)
+
+
 def main():
     """主函数"""
     try:
-        args = sys.argv[1:]
-        
-        # 解析参数
-        story_type = None
-        voice = "女声-温柔"
-        num_images = 3
-        resume_dir = None
-        use_ffmpeg_subtitle = None
-        keywords = None
-        
-        i = 0
-        while i < len(args):
-            if args[i] == "--help":
-                print("使用方法:")
-                print("  python3 auto_generate.py [故事类型] [语音类型] [图片数量]")
-                print("  python3 auto_generate.py --resume <项目目录>")
-                print("  python3 auto_generate.py [选项] --ffmpeg-subtitle")
-                print("  python3 auto_generate.py [故事类型] --keywords <关键字>")
-                print(f"\n故事类型: {', '.join(STORY_TYPES)}")
-                print(f"语音类型: {', '.join(VOICE_TYPES)}")
-                print("图片数量: 1-10，默认 3 张")
-                print("\n选项:")
-                print("  --resume <目录>      断点续传")
-                print("  --ffmpeg-subtitle    使用 ffmpeg 烧录字幕（需安装 ffmpeg）")
-                print("  --keywords <关键字>  根据关键字生成故事（逗号分隔）")
-                print("\n示例:")
-                print("  python3 auto_generate.py 悬疑反转 女声-温柔 3")
-                print("  python3 auto_generate.py --resume output/20260121_123456_标题")
-                print("  python3 auto_generate.py 逆袭爽文 --ffmpeg-subtitle")
-                print("  python3 auto_generate.py 逆袭爽文 --keywords 婆婆,离婚,创业")
-                print("  python3 auto_generate.py 邻里纠纷 --keywords 楼上,跳绳,音响")
-                return
-            elif args[i] == "--resume":
-                if i + 1 >= len(args):
-                    raise ValueError("--resume 需要提供目录路径")
-                resume_dir = args[i + 1]
-                i += 2
-            elif args[i] == "--ffmpeg-subtitle":
-                use_ffmpeg_subtitle = True
-                i += 1
-            elif args[i] == "--keywords":
-                if i + 1 >= len(args):
-                    raise ValueError("--keywords 需要提供关键字列表")
-                keywords = args[i + 1]
-                i += 2
-            elif i == 0 and args[i] in STORY_TYPES:
-                story_type = args[i]
-                i += 1
-            elif i == 1 and args[i] in VOICE_TYPES:
-                voice = args[i]
-                i += 1
-            elif i == 2:
-                num_images = int(args[i])
-                i += 1
-            else:
-                raise ValueError(f"无法解析参数: {args[i]}")
-        
-        generate_video(story_type, voice, num_images, resume_dir, use_ffmpeg_subtitle, keywords)
+        args = parse_cli_args(sys.argv[1:])
+        generate_video(
+            story_type=args.story_type,
+            voice=args.voice,
+            num_images=args.num_images,
+            resume_dir=args.resume,
+            use_ffmpeg_subtitle=args.use_ffmpeg_subtitle,
+            keywords=args.keywords,
+        )
         
     except ValueError as e:
         print(f"\n❌ 参数错误: {e}")

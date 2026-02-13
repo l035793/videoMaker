@@ -247,7 +247,8 @@ class MultiLLMGenerator:
             try:
                 from config import load_config
                 config = load_config("config/config.yaml")
-            except:
+            except Exception as exc:
+                logger.warning(f"加载配置失败，将使用空配置: {exc}")
                 config = {}
         
         story_config = config.get('story', {})
@@ -266,16 +267,16 @@ class MultiLLMGenerator:
                 try:
                     dashscope_llm = DashScopeLLM(dashscope_key, llm_model)
                     self.llms.append(("DashScope", dashscope_llm))
-                except:
-                    pass
+                except Exception as exc:
+                    logger.warning(f"初始化 DashScope LLM 失败: {exc}")
 
         def add_openai():
             if openai_key:
                 try:
                     openai_llm = OpenAILLM(openai_key, openai_model)
                     self.llms.append(("OpenAI", openai_llm))
-                except:
-                    pass
+                except Exception as exc:
+                    logger.warning(f"初始化 OpenAI LLM 失败: {exc}")
 
         if llm_service in ("qwen", "dashscope", "aliyun"):
             add_dashscope()

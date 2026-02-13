@@ -8,6 +8,7 @@ import time
 import hashlib
 import json
 import base64
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from abc import ABC, abstractmethod
 from PIL import Image, ImageDraw, ImageFont
@@ -47,6 +48,7 @@ class QwenWanxAPI(ImageGeneratorBase):
         self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
         self.pending_tasks = {}  # 存储待处理任务 {task_id: (prompt, output_path, cache_path)}
+        self._tasks_lock = threading.Lock()
     
     def _get_cache_key(self, prompt):
         """生成缓存键"""
@@ -103,7 +105,8 @@ class QwenWanxAPI(ImageGeneratorBase):
             logger.info(f"✅ 任务已提交: {task_id[:8]}...")
             
             # 保存任务信息，稍后统一轮询
-            self.pending_tasks[task_id] = (prompt, output_path, cache_path)
+            with self._tasks_lock:
+                self.pending_tasks[task_id] = (prompt, output_path, cache_path)
             
             # 返回 task_id 作为占位符
             return task_id
@@ -114,7 +117,9 @@ class QwenWanxAPI(ImageGeneratorBase):
     
     def wait_all_tasks(self, max_wait=120):
         """统一轮询所有待处理任务"""
-        if not self.pending_tasks:
+        with self._tasks_lock:
+            has_tasks = bool(self.pending_tasks)
+        if not has_tasks:
             return {}
         
         logger.info(f"🔄 开始轮询 {len(self.pending_tasks)} 个任务...")
@@ -126,10 +131,14 @@ class QwenWanxAPI(ImageGeneratorBase):
         results = {}
         start_time = time.time()
         
-        while self.pending_tasks and time.time() - start_time < max_wait:
+        while time.time() - start_time < max_wait:
+            with self._tasks_lock:
+                if not self.pending_tasks:
+                    break
+                tasks_snapshot = list(self.pending_tasks.items())
             completed_tasks = []
             
-            for task_id, (prompt, output_path, cache_path) in list(self.pending_tasks.items()):
+            for task_id, (prompt, output_path, cache_path) in tasks_snapshot:
                 try:
                     query_url = f"https://dashscope.aliyuncs.com/api/v1/tasks/{task_id}"
                     response = requests.get(query_url, headers=headers, timeout=10)
@@ -172,18 +181,25 @@ class QwenWanxAPI(ImageGeneratorBase):
                     logger.warning(f"⚠️  查询任务 {task_id[:8]}... 失败: {e}")
             
             # 移除已完成的任务
-            for task_id in completed_tasks:
-                del self.pending_tasks[task_id]
+            with self._tasks_lock:
+                for task_id in completed_tasks:
+                    if task_id in self.pending_tasks:
+                        del self.pending_tasks[task_id]
             
-            if self.pending_tasks:
+            with self._tasks_lock:
+                has_pending = bool(self.pending_tasks)
+            if has_pending:
                 time.sleep(3)
         
         # 超时的任务
-        for task_id in self.pending_tasks:
+        with self._tasks_lock:
+            timeout_tasks = list(self.pending_tasks.keys())
+        for task_id in timeout_tasks:
             logger.warning(f"⚠️  任务超时: {task_id[:8]}...")
             results[task_id] = None
         
-        self.pending_tasks.clear()
+        with self._tasks_lock:
+            self.pending_tasks.clear()
         return results
 
 
@@ -612,76 +628,95 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
         return self.generate_simple_cover("场景", prompt[:20], output_path)
     
     def generate_images_parallel(self, prompts, output_dir, max_workers=DEFAULT_PARALLEL_WORKERS):
-        """并行生成多张图片（优化：批量提交+统一轮询）"""
+        """并行生成多张图片"""
         logger.info(f"并行生成 {len(prompts)} 张图片，线程数: {max_workers}")
-        
-        # 第一步：批量提交所有任务
-        task_info = []  # [(api_name, api, prompt, output_path, result), ...]
-        
-        for i, prompt in enumerate(prompts, 1):
-            output_path = os.path.join(output_dir, f"scene_{i}.jpg")
-            
-            # 尝试每个 API
-            submitted = False
-            for api_name, api in self.apis:
+        task_info = []
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {
+                executor.submit(self._generate_single_image_task, i, prompt, output_dir): (i, prompt)
+                for i, prompt in enumerate(prompts, 1)
+            }
+            for future in as_completed(futures):
+                i, prompt = futures[future]
                 try:
-                    logger.info(f"📡 尝试使用 {api_name} API...")
-                    result = api.generate_image(prompt, output_path, max_retries=1)
-                    
-                    if result:
-                        # 通义万相可能返回 task_id 或已完成的文件路径
-                        if api_name == "QwenWanx" and isinstance(result, str) and not os.path.exists(result):
-                            # 是 task_id，需要后续轮询
-                            task_info.append((api_name, api, prompt, output_path, result))
-                            logger.info(f"✅ {api_name} 任务已提交")
-                        else:
-                            # 其他 API 或通义万相已完成
-                            task_info.append((api_name, None, prompt, output_path, result))
-                            logger.info(f"✅ {api_name} 生成成功！")
-                        submitted = True
-                        break
-                    else:
-                        logger.warning(f"❌ {api_name} 返回失败，尝试下一个 API")
+                    task_info.append(future.result())
                 except Exception as e:
-                    logger.error(f"❌ {api_name} 异常: {e}")
-                    continue
-            
-            if not submitted:
-                # 所有 API 都失败，使用备用封面
-                logger.warning(f"⚠️  图片 {i} 所有 API 均失败，使用备用封面")
-                backup_path = self.generate_simple_cover(f"场景 {i}", prompt[:20], output_path)
-                task_info.append(("Backup", None, prompt, output_path, backup_path))
-        
-        # 第二步：统一轮询通义万相任务
-        qwen_api = None
-        for api_name, api in self.apis:
-            if api_name == "QwenWanx":
-                qwen_api = api
-                break
-        
-        if qwen_api and qwen_api.pending_tasks:
-            logger.info(f"🔄 统一轮询 {len(qwen_api.pending_tasks)} 个通义万相任务...")
-            qwen_results = qwen_api.wait_all_tasks()
-            
-            # 更新结果
-            for i, (api_name, api, prompt, output_path, result) in enumerate(task_info):
-                if api_name == "QwenWanx" and result in qwen_results:
-                    task_info[i] = (api_name, api, prompt, output_path, qwen_results[result])
-        
-        # 第三步：收集最终结果
-        results = []
-        for i, (api_name, api, prompt, output_path, result) in enumerate(task_info, 1):
+                    logger.error(f"❌ 图片 {i} 任务异常: {e}")
+                    output_path = os.path.join(output_dir, f"scene_{i}.jpg")
+                    backup = self.generate_simple_cover(f"场景 {i}", prompt[:20], output_path)
+                    task_info.append(
+                        {
+                            "index": i,
+                            "prompt": prompt,
+                            "output_path": output_path,
+                            "api_name": "Backup",
+                            "result": backup,
+                        }
+                    )
+
+        qwen_api = next((api for name, api in self.apis if name == "QwenWanx"), None)
+        qwen_results = {}
+        if qwen_api:
+            with qwen_api._tasks_lock:
+                pending_count = len(qwen_api.pending_tasks)
+            if pending_count:
+                logger.info(f"🔄 统一轮询 {pending_count} 个通义万相任务...")
+                qwen_results = qwen_api.wait_all_tasks()
+
+        final_results = []
+        for item in sorted(task_info, key=lambda x: x["index"]):
+            result = item["result"]
+            if item["api_name"] == "QwenWanx" and result in qwen_results:
+                result = qwen_results[result]
+
             if isinstance(result, str) and os.path.exists(result):
-                results.append(result)
-                logger.info(f"✅ 图片 {i}/{len(prompts)} 完成")
+                final_results.append(result)
+                logger.info(f"✅ 图片 {item['index']}/{len(prompts)} 完成")
                 continue
 
-            # 失败或仍是 task_id，生成备用封面
-            logger.warning(f"⚠️  图片 {i} 最终失败，生成备用封面")
-            backup = self.generate_simple_cover(f"场景 {i}", prompt[:20], output_path)
-            results.append(backup)
-        
-        return results
+            logger.warning(f"⚠️  图片 {item['index']} 最终失败，生成备用封面")
+            backup = self.generate_simple_cover(
+                f"场景 {item['index']}",
+                item["prompt"][:20],
+                item["output_path"],
+            )
+            final_results.append(backup)
+
+        return final_results
+
+    def _generate_single_image_task(self, index, prompt, output_dir):
+        """单张图片任务：按 API 顺序降级尝试"""
+        output_path = os.path.join(output_dir, f"scene_{index}.jpg")
+        for api_name, api in self.apis:
+            try:
+                logger.info(f"📡 图片 {index} 尝试 {api_name} API...")
+                result = api.generate_image(prompt, output_path, max_retries=1)
+                if result:
+                    if api_name == "QwenWanx" and isinstance(result, str) and not os.path.exists(result):
+                        logger.info(f"✅ 图片 {index} {api_name} 任务已提交")
+                    else:
+                        logger.info(f"✅ 图片 {index} {api_name} 生成成功")
+                    return {
+                        "index": index,
+                        "prompt": prompt,
+                        "output_path": output_path,
+                        "api_name": api_name,
+                        "result": result,
+                    }
+                logger.warning(f"❌ 图片 {index} {api_name} 返回失败，尝试下一个 API")
+            except Exception as e:
+                logger.error(f"❌ 图片 {index} {api_name} 异常: {e}")
+                continue
+
+        logger.warning(f"⚠️  图片 {index} 所有 API 均失败，使用备用封面")
+        backup_path = self.generate_simple_cover(f"场景 {index}", prompt[:20], output_path)
+        return {
+            "index": index,
+            "prompt": prompt,
+            "output_path": output_path,
+            "api_name": "Backup",
+            "result": backup_path,
+        }
     
     def generate_simple_cover(self, title, keywords, output_path):
         """生成简单文字封面（备用）"""
