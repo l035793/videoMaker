@@ -47,3 +47,8 @@ class ValidationError(VideoMakerError):
 class ResumeError(VideoMakerError):
     """断点续传错误"""
     pass
+
+
+class FileSystemError(VideoMakerError):
+    """文件系统操作错误"""
+    pass

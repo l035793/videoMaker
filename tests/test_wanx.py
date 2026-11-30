@@ -30,8 +30,10 @@ def test_wanx():
         pytest.skip(
             "未配置通义千问 API Key（请在 config/config.yaml 的 story 中设置 qwen_api_key）"
         )
+    if os.getenv("RUN_LIVE_IMAGE_TESTS") != "1":
+        pytest.skip("联网集成测试默认跳过，设置 RUN_LIVE_IMAGE_TESTS=1 后运行")
 
-    print(f"✅ 已读取 API Key: {api_key[:10]}...")
+    print("✅ 已读取 API Key")
 
     # 创建 API 实例
     wanx = QwenWanxAPI(api_key)

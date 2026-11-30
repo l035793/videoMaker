@@ -245,8 +245,8 @@ class MultiLLMGenerator:
         # 从配置或环境变量获取 API Key
         if config is None:
             try:
-                from config import load_config
-                config = load_config("config/config.yaml")
+                from config import get_config
+                config = get_config()
             except Exception as exc:
                 logger.warning(f"加载配置失败，将使用空配置: {exc}")
                 config = {}

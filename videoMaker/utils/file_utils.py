@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from typing import Dict
 from logger import setup_logger
+from exceptions import ValidationError, FileSystemError
 from constants import MAX_FILENAME_LENGTH
 
 logger = setup_logger()
@@ -23,17 +24,17 @@ def sanitize_filename(filename: str) -> str:
         清理后的文件名
         
     Raises:
-        ValueError: 文件名为空或清理后为空
+        ValidationError: 文件名为空或清理后为空
     """
     if not filename:
-        raise ValueError("文件名不能为空")
+        raise ValidationError("文件名不能为空")
     
     filename = re.sub(r'[<>:"/\\|?*]', '', filename)
     if len(filename) > MAX_FILENAME_LENGTH:
         filename = filename[:MAX_FILENAME_LENGTH]
     
     if not filename.strip():
-        raise ValueError("清理后的文件名为空")
+        raise ValidationError("清理后的文件名为空")
     
     return filename
 
@@ -49,25 +50,27 @@ def create_project_dir(title: str) -> str:
         项目目录路径
         
     Raises:
-        ValueError: 标题无效
-        OSError: 目录创建失败
+        ValidationError: 标题无效
+        FileSystemError: 目录创建失败
     """
     try:
         from config import OUTPUT_BASE_DIR
-        
+
         dir_name = sanitize_filename(title)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         project_dir = os.path.join(OUTPUT_BASE_DIR, f"{timestamp}_{dir_name}")
-        
+
         os.makedirs(project_dir, exist_ok=True)
         os.makedirs(os.path.join(project_dir, "images"), exist_ok=True)
-        
+
         logger.info(f"创建项目目录: {project_dir}")
         return project_dir
-        
-    except Exception as e:
-        logger.error(f"创建项目目录失败: {e}")
+
+    except (ValidationError, FileSystemError):
         raise
+    except OSError as e:
+        logger.error(f"创建项目目录失败: {e}")
+        raise FileSystemError(f"创建项目目录失败: {e}") from e
 
 
 def get_project_paths(project_dir: str) -> Dict[str, str]:
@@ -81,10 +84,10 @@ def get_project_paths(project_dir: str) -> Dict[str, str]:
         包含所有文件路径的字典
         
     Raises:
-        ValueError: 项目目录不存在
+        ValidationError: 项目目录不存在
     """
     if not project_dir or not os.path.exists(project_dir):
-        raise ValueError(f"项目目录不存在: {project_dir}")
+        raise ValidationError(f"项目目录不存在: {project_dir}")
     
     return {
         "story": os.path.join(project_dir, "story.json"),

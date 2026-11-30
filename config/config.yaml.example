@@ -59,6 +59,9 @@ video:
   preset: faster  # ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow
   threads: 4
   use_ffmpeg_subtitle: false  # 是否使用 ffmpeg 烧录字幕（需要安装 ffmpeg）
+  subtitle_font: Arial  # 字幕字体（需系统支持中文，如 Microsoft YaHei / PingFang / Noto Sans CJK）
+  subtitle_font_size: 48  # 字幕字号
+  image_fit_mode: cover  # 图片适配: cover（等比缩放后居中裁剪，避免变形）或 stretch（拉伸填满）
 
 # 输出配置
 output:

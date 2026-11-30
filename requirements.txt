@@ -2,8 +2,9 @@
 edge-tts
 requests
 pillow
-moviepy
+moviepy>=2.0.0  # 代码依赖 moviepy 2.x API（with_duration / resized / cropped）
 tqdm
 pyyaml
 
+# 测试依赖
 pytest

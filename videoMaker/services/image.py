@@ -6,18 +6,181 @@ import requests
 import os
 import time
 import hashlib
-import json
-import base64
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from abc import ABC, abstractmethod
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image as PILImage, ImageDraw, ImageFont
 from config import IMAGE_SERVICE, IMAGE_CONFIG, IMAGE_CACHE_DIR, IMAGE_CACHE_ENABLED
 from logger import setup_logger
 from exceptions import ImageGenerationError, ValidationError
 from constants import MAX_RETRIES, RETRY_DELAY, DEFAULT_PARALLEL_WORKERS
 
 logger = setup_logger()
+
+
+def validate_image_file(path: str, min_bytes: int = 1000) -> tuple:
+    """
+    校验图片文件是否真实有效，返回 (width, height)。
+
+    Args:
+        path: 待校验的图片路径
+        min_bytes: 最小文件字节数，过滤空白/错误页
+
+    Returns:
+        图片尺寸 (width, height)
+
+    Raises:
+        ImageGenerationError: 文件过小、格式无效或无法读取
+    """
+    if not os.path.exists(path):
+        raise ImageGenerationError(f"图片文件不存在: {path}")
+
+    file_size = os.path.getsize(path)
+    if file_size < min_bytes:
+        raise ImageGenerationError(f"图片文件过小 ({file_size} bytes)，可能是空白图片或错误页")
+
+    try:
+        with PILImage.open(path) as img:
+            img_size = img.size
+            img.verify()
+        return img_size
+    except Exception as exc:
+        raise ImageGenerationError(f"图片格式无效: {exc}")
+
+
+def cache_image(source_path: str, cache_path: str) -> None:
+    """
+    将已校验的图片写入缓存（原子写入，避免并发写坏缓存）。
+
+    Args:
+        source_path: 源图片路径
+        cache_path: 缓存目标路径
+    """
+    import shutil
+
+    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    tmp_path = f"{cache_path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        shutil.copy(source_path, tmp_path)
+        os.replace(tmp_path, cache_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+
+def get_cache_path(cache_dir: str, namespace: str, prompt: str) -> str:
+    """
+    生成带服务命名空间的缓存路径，避免不同 API 共用同一缓存键。
+
+    Args:
+        cache_dir: 缓存根目录
+        namespace: 服务命名空间（如 qwen、unsplash）
+        prompt: 图片提示词
+
+    Returns:
+        缓存文件路径
+    """
+    key = hashlib.md5(f"{namespace}:{prompt}".encode("utf-8")).hexdigest()
+    return os.path.join(cache_dir, f"{namespace}_{key}.jpg")
+
+
+def load_from_cache(cache_path: str, output_path: str) -> bool:
+    """
+    从缓存加载图片；缓存文件损坏时删除并返回 False。
+
+    Args:
+        cache_path: 缓存文件路径
+        output_path: 输出文件路径
+
+    Returns:
+        是否成功从缓存加载
+    """
+    import shutil
+
+    if not os.path.exists(cache_path):
+        return False
+    try:
+        validate_image_file(cache_path)
+    except ImageGenerationError:
+        logger.warning(f"⚠️ 缓存图片损坏，已删除: {cache_path}")
+        os.remove(cache_path)
+        return False
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    shutil.copy(cache_path, output_path)
+    return True
+
+
+def _load_cjk_font(size: int):
+    """
+    跨平台加载可渲染中文的字体，找不到时回退默认字体。
+
+    Args:
+        size: 字号
+
+    Returns:
+        PIL ImageFont 实例
+    """
+    # 常见平台的中文字体路径（按优先级排列）
+    candidates = [
+        "/System/Library/Fonts/PingFang.ttc",       # macOS
+        "/System/Library/Fonts/STHeiti Light.ttc",  # macOS 备选
+        "C:/Windows/Fonts/msyh.ttc",                # Windows 微软雅黑
+        "C:/Windows/Fonts/simhei.ttf",              # Windows 黑体
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",  # Linux 文泉驿
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",  # Linux Noto
+    ]
+    for path in candidates:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    logger.warning("⚠️ 未找到中文字体，备用封面可能无法正常显示中文")
+    return ImageFont.load_default()
+
+
+def generate_simple_cover(title: str, keywords: str, output_path: str,
+                          width: int = 1080, height: int = 1920) -> str:
+    """
+    生成纯文字备用封面（所有 API 失败时的保底方案）。
+
+    Args:
+        title: 封面标题
+        keywords: 封面副标题/关键词
+        output_path: 输出路径
+        width: 画布宽度
+        height: 画布高度
+
+    Returns:
+        生成的图片路径
+
+    Raises:
+        ImageGenerationError: 备用封面生成失败
+    """
+    try:
+        logger.info(f"生成备用文字封面: {title}")
+        img = PILImage.new("RGB", (width, height), color=(50, 50, 80))
+        draw = ImageDraw.Draw(img)
+
+        font_title = _load_cjk_font(80)
+        font_keywords = _load_cjk_font(40)
+
+        title_bbox = draw.textbbox((0, 0), title, font=font_title)
+        title_width = title_bbox[2] - title_bbox[0]
+        title_x = (width - title_width) // 2
+        draw.text((title_x, height // 2 - 160), title, fill=(255, 255, 255), font=font_title)
+
+        keywords_bbox = draw.textbbox((0, 0), keywords, font=font_keywords)
+        keywords_width = keywords_bbox[2] - keywords_bbox[0]
+        keywords_x = (width - keywords_width) // 2
+        draw.text((keywords_x, height // 2 + 40), keywords, fill=(200, 200, 200), font=font_keywords)
+
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        img.save(output_path)
+        logger.info(f"✅ 备用封面生成成功: {output_path}")
+        return output_path
+    except Exception as e:
+        logger.error(f"❌ 备用封面生成失败: {e}")
+        raise ImageGenerationError(f"备用封面生成失败: {e}")
 
 
 class ImageGeneratorBase(ABC):
@@ -36,8 +199,8 @@ class QwenWanxAPI(ImageGeneratorBase):
         # 从配置或环境变量获取 API Key
         if api_key is None:
             try:
-                from config import load_config
-                config = load_config("config/config.yaml")
+                from config import get_config
+                config = get_config()
                 api_key = config.get('story', {}).get('qwen_api_key')
             except Exception as exc:
                 logger.warning(f"加载通义万相配置失败，将回退到环境变量: {exc}")
@@ -50,29 +213,21 @@ class QwenWanxAPI(ImageGeneratorBase):
         self.pending_tasks = {}  # 存储待处理任务 {task_id: (prompt, output_path, cache_path)}
         self._tasks_lock = threading.Lock()
     
-    def _get_cache_key(self, prompt):
-        """生成缓存键"""
-        return hashlib.md5(prompt.encode()).hexdigest()
-    
     def _get_cache_path(self, prompt):
-        """获取缓存路径"""
-        cache_key = self._get_cache_key(prompt)
-        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
-    
+        """获取缓存路径（按服务命名空间隔离）"""
+        return get_cache_path(self.cache_dir, "qwen", prompt)
+
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not self.api_key:
             logger.warning("⚠️  未配置通义千问 API Key，跳过万相图片生成")
             return None
-        
-        # 检查缓存
+
+        # 检查缓存（校验缓存文件有效性）
         cache_path = self._get_cache_path(prompt)
-        if self.cache_enabled and os.path.exists(cache_path):
+        if self.cache_enabled and load_from_cache(cache_path, output_path):
             logger.info(f"✅ 使用缓存图片: {prompt[:50]}...")
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            import shutil
-            shutil.copy(cache_path, output_path)
             return output_path
-        
+
         logger.info(f"通义万相提交任务: {prompt[:50]}...")
         
         headers = {
@@ -159,13 +314,9 @@ class QwenWanxAPI(ImageGeneratorBase):
                             f.write(img_response.content)
                         
                         # 验证并缓存
-                        from PIL import Image as PILImage
-                        img = PILImage.open(output_path)
-                        img.verify()
-                        
+                        validate_image_file(output_path)
                         if self.cache_enabled:
-                            import shutil
-                            shutil.copy(output_path, cache_path)
+                            cache_image(output_path, cache_path)
                         
                         logger.info(f"✅ 任务完成: {task_id[:8]}... -> {output_path}")
                         results[task_id] = output_path
@@ -219,31 +370,23 @@ class PollinationsAI(ImageGeneratorBase):
         self.cache_enabled = IMAGE_CACHE_ENABLED
         os.makedirs(self.cache_dir, exist_ok=True)
     
-    def _get_cache_key(self, prompt):
-        """生成缓存键"""
-        return hashlib.md5(prompt.encode()).hexdigest()
-    
     def _get_cache_path(self, prompt):
-        """获取缓存路径"""
-        cache_key = self._get_cache_key(prompt)
-        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
-    
+        """获取缓存路径（按服务命名空间隔离）"""
+        return get_cache_path(self.cache_dir, "pollinations", prompt)
+
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not prompt or not prompt.strip():
             raise ValidationError("提示词不能为空")
-        
+
         if not output_path:
             raise ValidationError("输出路径不能为空")
-        
-        # 检查缓存（基于完整 prompt 的 MD5）
+
+        # 检查缓存（校验缓存文件有效性）
         cache_path = self._get_cache_path(prompt)
-        if self.cache_enabled and os.path.exists(cache_path):
+        if self.cache_enabled and load_from_cache(cache_path, output_path):
             logger.info(f"✅ 使用缓存图片: {prompt[:50]}...")
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            import shutil
-            shutil.copy(cache_path, output_path)
             return output_path
-        
+
         url = f"{self.config['api_url']}{requests.utils.quote(prompt)}"
         params = {
             "width": self.config["width"],
@@ -265,42 +408,20 @@ class PollinationsAI(ImageGeneratorBase):
                 with open(output_path, 'wb') as f:
                     f.write(response.content)
                 
+                img_size = validate_image_file(output_path)
                 file_size = os.path.getsize(output_path)
-                
-                # 检查文件大小（空白图片通常很小）
-                if file_size < 1000:
-                    logger.warning(f"⚠️  Pollinations 返回图片过小 ({file_size} bytes)，可能是空白图片或超限")
-                    raise ImageGenerationError("图片文件过小，可能超限")
-                
-                # 检查是否是有效图片
-                try:
-                    from PIL import Image as PILImage
-                    img = PILImage.open(output_path)
-                    img.verify()
-                    
-                    # 重新打开图片以获取尺寸（verify 后需要重新打开）
-                    img = PILImage.open(output_path)
-                    img_size = img.size
-                    
-                    logger.info(f"✅ 图片验证通过: {img_size}, {file_size} bytes")
-                    
-                    # 检测超限图片特征
-                    if self._is_rate_limit_image(file_size, img_size):
-                        logger.error(f"❌ Pollinations 检测到超限图片特征: 大小={file_size}, 尺寸={img_size}")
-                        logger.warning("⚠️  Pollinations 已达到免费额度限制，停止使用此 API")
-                        raise ImageGenerationError("检测到超限图片，Pollinations 已达限制")
-                        
-                except ImageGenerationError:
-                    raise
-                except Exception as e:
-                    logger.warning(f"⚠️  Pollinations 图片验证失败: {e}")
-                    raise ImageGenerationError("图片格式无效")
-                
-                # 保存到缓存
+                logger.info(f"✅ 图片验证通过: {img_size}, {file_size} bytes")
+
+                # 检测超限图片特征
+                if self._is_rate_limit_image(file_size, img_size):
+                    logger.error(f"❌ Pollinations 检测到超限图片特征: 大小={file_size}, 尺寸={img_size}")
+                    logger.warning("⚠️  Pollinations 已达到免费额度限制，停止使用此 API")
+                    raise ImageGenerationError("检测到超限图片，Pollinations 已达限制")
+
+                # 保存到缓存（仅缓存已校验的图片）
                 if self.cache_enabled:
-                    import shutil
-                    shutil.copy(output_path, cache_path)
-                    logger.info(f"💾 图片已缓存")
+                    cache_image(output_path, cache_path)
+                    logger.info("💾 图片已缓存")
                 
                 logger.info(f"✅ Pollinations 图片生成成功")
                 return output_path
@@ -373,37 +494,8 @@ class PollinationsAI(ImageGeneratorBase):
         return results
     
     def generate_simple_cover(self, title, keywords, output_path):
-        """生成简单文字封面（备用）"""
-        try:
-            logger.info(f"生成备用文字封面: {title}")
-            img = Image.new('RGB', (1080, 1920), color=(50, 50, 80))
-            draw = ImageDraw.Draw(img)
-            
-            try:
-                font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
-                font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
-            except Exception as exc:
-                logger.debug(f"加载系统字体失败，回退默认字体: {exc}")
-                font_title = ImageFont.load_default()
-                font_keywords = ImageFont.load_default()
-            
-            title_bbox = draw.textbbox((0, 0), title, font=font_title)
-            title_width = title_bbox[2] - title_bbox[0]
-            title_x = (1080 - title_width) // 2
-            draw.text((title_x, 800), title, fill=(255, 255, 255), font=font_title)
-            
-            keywords_bbox = draw.textbbox((0, 0), keywords, font=font_keywords)
-            keywords_width = keywords_bbox[2] - keywords_bbox[0]
-            keywords_x = (1080 - keywords_width) // 2
-            draw.text((keywords_x, 1000), keywords, fill=(200, 200, 200), font=font_keywords)
-            
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            img.save(output_path)
-            logger.info(f"✅ 备用封面生成成功: {output_path}")
-            return output_path
-        except Exception as e:
-            logger.error(f"❌ 备用封面生成失败: {e}")
-            raise ImageGenerationError(f"备用封面生成失败: {e}")
+        """生成简单文字封面（备用），委托给公共实现。"""
+        return generate_simple_cover(title, keywords, output_path)
 
 
 class CraiyonAI(ImageGeneratorBase):
@@ -416,21 +508,19 @@ class CraiyonAI(ImageGeneratorBase):
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_path(self, prompt):
-        cache_key = hashlib.md5(prompt.encode()).hexdigest()
-        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
-    
+        """获取缓存路径（按服务命名空间隔离）"""
+        return get_cache_path(self.cache_dir, "craiyon", prompt)
+
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not prompt or not prompt.strip():
             raise ValidationError("提示词不能为空")
-        
-        # 检查缓存
+
+        # 检查缓存（校验缓存文件有效性）
         cache_path = self._get_cache_path(prompt)
-        if self.cache_enabled and os.path.exists(cache_path):
+        if self.cache_enabled and load_from_cache(cache_path, output_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
-            import shutil
-            shutil.copy(cache_path, output_path)
             return output_path
-        
+
         logger.info(f"Craiyon 生成图片: {prompt[:50]}...")
         
         try:
@@ -451,13 +541,13 @@ class CraiyonAI(ImageGeneratorBase):
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
                 with open(output_path, 'wb') as f:
                     f.write(img_data)
-                
-                # 保存到缓存
+
+                # 校验后再缓存
+                validate_image_file(output_path)
                 if self.cache_enabled:
-                    import shutil
-                    shutil.copy(output_path, cache_path)
-                
-                logger.info(f"✅ Craiyon 图片生成成功")
+                    cache_image(output_path, cache_path)
+
+                logger.info("✅ Craiyon 图片生成成功")
                 return output_path
             else:
                 logger.error("❌ Craiyon 返回数据为空")
@@ -480,21 +570,19 @@ class UnsplashAPI(ImageGeneratorBase):
         os.makedirs(self.cache_dir, exist_ok=True)
     
     def _get_cache_path(self, prompt):
-        cache_key = hashlib.md5(prompt.encode()).hexdigest()
-        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
-    
+        """获取缓存路径（按服务命名空间隔离）"""
+        return get_cache_path(self.cache_dir, "unsplash", prompt)
+
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not prompt or not prompt.strip():
             raise ValidationError("提示词不能为空")
-        
-        # 检查缓存
+
+        # 检查缓存（校验缓存文件有效性）
         cache_path = self._get_cache_path(prompt)
-        if self.cache_enabled and os.path.exists(cache_path):
+        if self.cache_enabled and load_from_cache(cache_path, output_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
-            import shutil
-            shutil.copy(cache_path, output_path)
             return output_path
-        
+
         logger.info(f"Unsplash 获取图片: {prompt[:50]}...")
         
         try:
@@ -509,13 +597,13 @@ class UnsplashAPI(ImageGeneratorBase):
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             with open(output_path, 'wb') as f:
                 f.write(response.content)
-            
-            # 保存到缓存
+
+            # 校验后再缓存（source.unsplash.com 可能返回错误页）
+            validate_image_file(output_path)
             if self.cache_enabled:
-                import shutil
-                shutil.copy(output_path, cache_path)
-            
-            logger.info(f"✅ Unsplash 图片获取成功")
+                cache_image(output_path, cache_path)
+
+            logger.info("✅ Unsplash 图片获取成功")
             return output_path
             
         except Exception as e:
@@ -538,24 +626,22 @@ class HuggingFaceAPI(ImageGeneratorBase):
             logger.warning("未设置 Hugging Face API Key，将跳过此 API")
     
     def _get_cache_path(self, prompt):
-        cache_key = hashlib.md5(prompt.encode()).hexdigest()
-        return os.path.join(self.cache_dir, f"{cache_key}.jpg")
-    
+        """获取缓存路径（按服务命名空间隔离）"""
+        return get_cache_path(self.cache_dir, "huggingface", prompt)
+
     def generate_image(self, prompt, output_path, max_retries=MAX_RETRIES):
         if not self.api_key:
             return None
-            
+
         if not prompt or not prompt.strip():
             raise ValidationError("提示词不能为空")
-        
-        # 检查缓存
+
+        # 检查缓存（校验缓存文件有效性）
         cache_path = self._get_cache_path(prompt)
-        if self.cache_enabled and os.path.exists(cache_path):
+        if self.cache_enabled and load_from_cache(cache_path, output_path):
             logger.info(f"使用缓存图片: {prompt[:50]}...")
-            import shutil
-            shutil.copy(cache_path, output_path)
             return output_path
-        
+
         logger.info(f"Hugging Face 生成图片: {prompt[:50]}...")
         
         try:
@@ -573,13 +659,13 @@ class HuggingFaceAPI(ImageGeneratorBase):
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             with open(output_path, 'wb') as f:
                 f.write(response.content)
-            
-            # 保存到缓存
+
+            # 校验后再缓存
+            validate_image_file(output_path)
             if self.cache_enabled:
-                import shutil
-                shutil.copy(output_path, cache_path)
-            
-            logger.info(f"✅ Hugging Face 图片生成成功")
+                cache_image(output_path, cache_path)
+
+            logger.info("✅ Hugging Face 图片生成成功")
             return output_path
             
         except Exception as e:
@@ -614,15 +700,23 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
                 logger.info(f"📡 尝试使用 {api_name} API...")
                 result = api.generate_image(prompt, output_path, max_retries=1)
                 if result:
+                    # QwenWanx 返回的是异步 task_id，需轮询后才能拿到真实路径
+                    if api_name == "QwenWanx" and isinstance(result, str) and not os.path.exists(result):
+                        logger.info("⏳ 通义万相异步任务已提交，等待轮询结果...")
+                        task_results = api.wait_all_tasks()
+                        result = task_results.get(result)
+                        if not result:
+                            logger.warning("❌ 通义万相任务轮询失败，尝试下一个 API")
+                            continue
                     logger.info(f"✅ {api_name} 生成成功！")
                     return result
                 else:
                     logger.warning(f"❌ {api_name} 返回失败，尝试下一个 API")
             except Exception as e:
                 logger.error(f"❌ {api_name} 异常: {e}")
-                logger.info(f"🔄 切换到下一个 API...")
+                logger.info("🔄 切换到下一个 API...")
                 continue
-        
+
         # 所有 API 都失败，使用备用方案
         logger.warning("⚠️  所有图片 API 均失败")
         logger.info("🎯 使用备用文字封面")
@@ -720,37 +814,8 @@ class MultiAPIImageGenerator(ImageGeneratorBase):
         }
     
     def generate_simple_cover(self, title, keywords, output_path):
-        """生成简单文字封面（备用）"""
-        try:
-            logger.info(f"生成备用文字封面: {title}")
-            img = Image.new('RGB', (1080, 1920), color=(50, 50, 80))
-            draw = ImageDraw.Draw(img)
-            
-            try:
-                font_title = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 80)
-                font_keywords = ImageFont.truetype("/System/Library/Fonts/PingFang.ttc", 40)
-            except Exception as exc:
-                logger.debug(f"加载系统字体失败，回退默认字体: {exc}")
-                font_title = ImageFont.load_default()
-                font_keywords = ImageFont.load_default()
-            
-            title_bbox = draw.textbbox((0, 0), title, font=font_title)
-            title_width = title_bbox[2] - title_bbox[0]
-            title_x = (1080 - title_width) // 2
-            draw.text((title_x, 800), title, fill=(255, 255, 255), font=font_title)
-            
-            keywords_bbox = draw.textbbox((0, 0), keywords, font=font_keywords)
-            keywords_width = keywords_bbox[2] - keywords_bbox[0]
-            keywords_x = (1080 - keywords_width) // 2
-            draw.text((keywords_x, 1000), keywords, fill=(200, 200, 200), font=font_keywords)
-            
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            img.save(output_path)
-            logger.info(f"✅ 备用封面生成成功: {output_path}")
-            return output_path
-        except Exception as e:
-            logger.error(f"❌ 备用封面生成失败: {e}")
-            raise ImageGenerationError(f"备用封面生成失败: {e}")
+        """生成简单文字封面（备用），委托给公共实现。"""
+        return generate_simple_cover(title, keywords, output_path)
 
 
 # 工厂函数

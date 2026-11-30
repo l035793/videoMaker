@@ -17,7 +17,7 @@ from services.video import VideoComposer
 from utils import create_project_dir, get_project_paths
 from logger import setup_logger
 from config import VIDEO_CONFIG, TTS_CONFIG, IMAGE_PARALLEL_WORKERS
-from exceptions import ValidationError, ResumeError
+from exceptions import ValidationError, ResumeError, ImageGenerationError
 from constants import STORY_TYPES, VOICE_TYPES, MIN_IMAGE_COUNT, MAX_IMAGE_COUNT
 
 logger = setup_logger()
@@ -166,7 +166,7 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                 )
                 
                 if not images:
-                    raise RuntimeError("所有图片生成失败")
+                    raise ImageGenerationError("所有图片生成失败")
                 
                 print(f"✅ 成功生成 {len(images)} 张图片")
             
@@ -283,10 +283,10 @@ def main():
             keywords=args.keywords,
         )
         
-    except ValueError as e:
+    except ValidationError as e:
         print(f"\n❌ 参数错误: {e}")
         print("使用 --help 查看帮助")
-        sys.exit(1)
+        sys.exit(2)
     except KeyboardInterrupt:
         print("\n\n⚠️  用户中断")
         logger.info("用户中断生成")

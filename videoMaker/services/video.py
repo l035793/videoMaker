@@ -3,6 +3,7 @@
 """
 
 import os
+import math
 import subprocess
 from typing import List, Optional
 from config import VIDEO_CONFIG
@@ -35,8 +36,8 @@ class VideoComposer:
             生成的视频文件路径
             
         Raises:
-            ValueError: 参数无效
-            RuntimeError: 视频生成失败
+            ValidationError: 参数无效
+            VideoCompositionError: 视频合成失败
         """
         if not image_paths:
             raise ValidationError("图片列表不能为空")
@@ -73,13 +74,17 @@ class VideoComposer:
             time_per_image = duration / num_images
             logger.info(f"图片数量: {num_images}, 每张显示: {time_per_image:.2f} 秒")
             
-            # 创建图片片段
+            # 创建图片片段（按配置选择等比裁剪或拉伸）
+            fit_mode = self.config.get("image_fit_mode", "cover")
             clips = []
             for i, img_path in enumerate(valid_images):
                 try:
                     clip = ImageClip(img_path)
                     clip = clip.with_duration(time_per_image)
-                    clip = clip.resized((self.config["width"], self.config["height"]))
+                    if fit_mode == "cover":
+                        clip = self._fit_cover(clip, ImageClip)
+                    else:
+                        clip = clip.resized((self.config["width"], self.config["height"]))
                     clips.append(clip)
                 except Exception as e:
                     logger.warning(f"⚠️  图片 {img_path} 处理失败: {e}")
@@ -134,6 +139,33 @@ class VideoComposer:
             if video:
                 video.close()
     
+    def _fit_cover(self, clip, ImageClip):
+        """
+        等比缩放图片至目标尺寸后居中裁剪（类似 CSS object-fit: cover），避免画面变形。
+
+        Args:
+            clip: 原始 ImageClip
+            ImageClip: moviepy 的 ImageClip 类（保留参数以兼容调用方）
+
+        Returns:
+            适配后的 ImageClip
+        """
+        target_w = self.config["width"]
+        target_h = self.config["height"]
+        src_w, src_h = clip.size
+        scale = max(target_w / src_w, target_h / src_h)
+        # 向上取整，避免浮点误差导致尺寸小于目标而无法完整裁剪
+        new_w, new_h = math.ceil(src_w * scale), math.ceil(src_h * scale)
+        clip = clip.resized((new_w, new_h))
+        # 居中裁剪到目标尺寸
+        x_center, y_center = new_w // 2, new_h // 2
+        x1 = max(0, x_center - target_w // 2)
+        y1 = max(0, y_center - target_h // 2)
+        return clip.cropped(
+            x1=x1, y1=y1,
+            width=target_w, height=target_h,
+        )
+
     def _add_subtitle_with_moviepy(self, video, subtitle_path: str, TextClip, CompositeVideoClip):
         """方案1: 使用 MoviePy 添加字幕"""
         logger.info("正在添加字幕 (MoviePy)...")
@@ -144,8 +176,8 @@ class VideoComposer:
             for sub in subtitles:
                 txt_clip = TextClip(
                     text=sub['text'],
-                    font='Arial',
-                    font_size=48,
+                    font=self.config.get("subtitle_font", "Arial"),
+                    font_size=self.config.get("subtitle_font_size", 48),
                     color='white',
                     stroke_color='black',
                     stroke_width=2,

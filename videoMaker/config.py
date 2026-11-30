@@ -7,13 +7,24 @@ import copy
 import yaml
 from typing import Dict, Any
 from exceptions import ConfigError
-from constants import VOICE_MAPPING, IMAGE_WIDTH, IMAGE_HEIGHT, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS
+from constants import (
+    VOICE_MAPPING, IMAGE_WIDTH, IMAGE_HEIGHT, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS,
+    DEFAULT_PARALLEL_WORKERS,
+)
 
 # 默认配置
 DEFAULT_CONFIG = {
     "tts": {
         "service": "edge",
+        "default_voice": "女声-温柔",
         "voices": VOICE_MAPPING
+    },
+    "story": {
+        # 与 config.yaml.example 保持一致：默认关闭 LLM，需显式开启
+        "use_llm": False,
+        # auto: 先试 DashScope 再试 OpenAI，兼容只配置单一 Key 的用户
+        "llm_service": "auto",
+        "llm_model": "deepseek-v3.2",
     },
     "image": {
         "service": "multi",  # 默认使用多 API 自动降级
@@ -21,7 +32,7 @@ DEFAULT_CONFIG = {
         "width": IMAGE_WIDTH,
         "height": IMAGE_HEIGHT,
         "cache_enabled": True,
-        "parallel_workers": 3
+        "parallel_workers": DEFAULT_PARALLEL_WORKERS
     },
     "video": {
         "width": VIDEO_WIDTH,
@@ -31,17 +42,66 @@ DEFAULT_CONFIG = {
         "audio_codec": "aac",
         "preset": "faster",
         "threads": 4,
-        "use_ffmpeg_subtitle": False
+        "use_ffmpeg_subtitle": False,
+        "subtitle_font": "Arial",
+        "subtitle_font_size": 48,
+        # 图片适配模式: cover（等比缩放后居中裁剪，默认，避免变形）或 stretch（拉伸填满）
+        "image_fit_mode": "cover"
     },
     "output": {
         "base_dir": "output",
         "cache_dir": "output/.cache"
+    },
+    "defaults": {
+        "story_type": None,
+        "num_images": 3,
+        "voice": "女声-温柔",
     }
 }
 
 
-def load_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
-    """加载配置文件"""
+def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    递归合并字典：仅当两边的值都是 dict 时才递归，否则以 override 为准。
+
+    Args:
+        base: 基础配置（默认值）
+        override: 用户配置
+
+    Returns:
+        合并后的新字典（不修改入参）
+    """
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+# 配置缓存，避免重复加载
+_config_cache: Dict[str, Dict[str, Any]] = {}
+
+
+def load_config(config_path: str = "config/config.yaml", use_cache: bool = False) -> Dict[str, Any]:
+    """
+    加载配置文件。
+
+    Args:
+        config_path: 配置文件路径
+        use_cache: 是否复用已加载的配置（默认 False，保持原有语义）
+
+    Returns:
+        合并默认值后的完整配置字典
+
+    Raises:
+        ConfigError: 配置文件加载失败
+    """
+    cache_key = config_path or ""
+    if use_cache and cache_key in _config_cache:
+        return copy.deepcopy(_config_cache[cache_key])
+
     try:
         candidate_paths = []
         if config_path:
@@ -54,24 +114,31 @@ def load_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
                 config_file = path
                 break
 
+        config = copy.deepcopy(DEFAULT_CONFIG)
         if config_file:
             with open(config_file, 'r', encoding='utf-8') as f:
                 user_config = yaml.safe_load(f) or {}
-                # 合并配置
-                config = copy.deepcopy(DEFAULT_CONFIG)
-                for key, value in user_config.items():
-                    if isinstance(value, dict) and key in config:
-                        config[key].update(value)
-                    else:
-                        config[key] = value
-                return config
-        return copy.deepcopy(DEFAULT_CONFIG)
+            config = _deep_merge(config, user_config)
+
+        if use_cache:
+            _config_cache[cache_key] = copy.deepcopy(config)
+        return config
     except Exception as e:
-        raise ConfigError(f"配置文件加载失败: {e}")
+        raise ConfigError(f"配置文件加载失败: {e}") from e
 
 
-# 加载配置
-_config = load_config()
+def get_config() -> Dict[str, Any]:
+    """
+    获取缓存的完整配置（模块初始化时加载一次）。
+
+    Returns:
+        配置字典的深拷贝，调用方可安全修改
+    """
+    return load_config(use_cache=True)
+
+
+# 加载配置（保持模块级导出，兼容现有 import 方式）
+_config = get_config()
 
 # TTS 服务配置
 TTS_SERVICE = _config["tts"]["service"]
@@ -86,7 +153,7 @@ IMAGE_CONFIG = {
         "height": _config["image"]["height"]
     }
 }
-IMAGE_PARALLEL_WORKERS = _config["image"].get("parallel_workers", 3)
+IMAGE_PARALLEL_WORKERS = _config["image"].get("parallel_workers", DEFAULT_PARALLEL_WORKERS)
 IMAGE_CACHE_ENABLED = _config["image"].get("cache_enabled", True)
 
 # 视频配置

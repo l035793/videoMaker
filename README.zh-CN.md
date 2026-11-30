@@ -181,7 +181,18 @@ image:
 video:
   preset: faster  # 编码速度
   threads: 4  # 线程数
+  use_ffmpeg_subtitle: false  # 是否用 ffmpeg 烧录字幕（需安装 ffmpeg）
+  subtitle_font: Arial  # 字幕字体，需系统支持中文（如 Microsoft YaHei / PingFang / Noto Sans CJK）
+  subtitle_font_size: 48  # 字幕字号
+  image_fit_mode: cover  # cover=等比缩放后居中裁剪（避免变形，默认）；stretch=拉伸填满
 ```
+
+### 图片与字幕质量说明
+
+- **图片不变形**：`image_fit_mode: cover` 会将图片等比缩放后居中裁剪到目标尺寸，避免拉伸变形；如需填满画面可选择 `stretch`。
+- **中文字幕字体**：默认 `Arial` 在部分系统可能无法渲染中文，出现方块时请改为系统中文字体（Windows 用 `Microsoft YaHei`，macOS 用 `PingFang`，Linux 用 `Noto Sans CJK`），或改用 `use_ffmpeg_subtitle: true` 走 ffmpeg 烧录。
+- **缓存隔离**：各图片 API 使用独立缓存键，且缓存图片会先校验有效性，损坏或错误的缓存会被自动清除。
+- **字幕时长**：按句子字数比例分配时长，长句显示更久，更贴近语音节奏。
 
 ## 性能对比
 

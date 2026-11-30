@@ -311,6 +311,25 @@ Colors make the world beautiful! 颜色让世界变得美丽！""",
 }
 
 
+def get_template_by_title(title: str) -> Optional[dict]:
+    """
+    按标题查找预设故事模板（返回深拷贝，避免调用方修改污染模板）。
+
+    Args:
+        title: 故事标题
+
+    Returns:
+        模板字典的深拷贝，未找到返回 None
+    """
+    import copy
+
+    for stories in STORY_TEMPLATES.values():
+        for story in stories:
+            if story["title"] == title:
+                return copy.deepcopy(story)
+    return None
+
+
 def generate_story(
     story_type: Optional[str] = None,
     keywords: Optional[str] = None,
@@ -329,11 +348,12 @@ def generate_story(
     """
     if use_llm is None:
         try:
-            from config import load_config
-            config = load_config("config/config.yaml")
-            use_llm = config.get("story", {}).get("use_llm", True)
+            from config import get_config
+            config = get_config()
+            # 与 DEFAULT_CONFIG / config.yaml.example 保持一致：默认关闭 LLM
+            use_llm = config.get("story", {}).get("use_llm", False)
         except Exception:
-            use_llm = True
+            use_llm = False
 
     # 尝试使用 LLM 生成
     if use_llm:
@@ -529,58 +549,19 @@ def generate_fairy_tale_story(keywords: list) -> tuple:
     # 检测是否是小红帽故事
     has_girl = any(k in keywords for k in fairy_tale_keywords["小红帽"])
     has_wolf = any(k in keywords for k in fairy_tale_keywords["大灰狼"])
-    has_grandma = any(k in keywords for k in fairy_tale_keywords["外婆"])
-    
+
     if has_girl and has_wolf:
-        # 生成小红帽故事
-        title = "小红帽与大灰狼"
-        content = """从前，有个可爱的小姑娘，大家都叫她小红帽，因为她总是戴着奶奶送的红色帽子。
+        # 复用预设模板，避免故事文本重复维护
+        template = get_template_by_title("小红帽与大灰狼")
+        if template:
+            return template["title"], template["content"]
 
-有一天，妈妈对小红帽说："奶奶生病了，你带些点心去看看她吧。记住，路上不要和陌生人说话，也不要离开大路。"
-
-小红帽提着篮子出发了。走在森林的小路上，她看到美丽的花朵，听到小鸟的歌声，心情特别好。
-
-突然，一只大灰狼出现了。大灰狼装作很友好的样子问："小姑娘，你要去哪里呀？"
-
-小红帽忘记了妈妈的叮嘱，天真地说："我要去看奶奶，她住在森林那边的小房子里。"
-
-大灰狼眼珠一转，说："森林里有很多漂亮的花，你可以采些送给奶奶。"说完就跑走了。
-
-小红帽觉得这主意不错，就去采花了。而大灰狼却抄近路跑到了奶奶家，假装是小红帽敲门。
-
-奶奶打开门，大灰狼一口把她吞进了肚子，然后穿上奶奶的衣服，躺在床上等小红帽。
-
-小红帽采了一大束花来到奶奶家。她觉得奶奶今天看起来怪怪的："奶奶，你的耳朵怎么这么大呀？""那是为了更好地听你说话呀，亲爱的。"
-
-"奶奶，你的眼睛怎么这么大呀？""那是为了更好地看你呀，亲爱的。"
-
-"奶奶，你的嘴巴怎么这么大呀？""那是为了更好地吃掉你呀！"大灰狼说完就扑了过来。
-
-就在这时，一个猎人路过，听到了屋里的动静。他冲进来，用斧头劈开了大灰狼的肚子，救出了小红帽和奶奶。
-
-从此以后，小红帽再也不敢随便和陌生人说话了。她明白了，妈妈的话一定要听，因为外面的世界有危险。"""
-        return title, content
-    
     # 检测是否是三只小猪
     has_pig = any(k in "".join(keywords) for k in ["猪", "小猪"])
     if has_pig and has_wolf:
-        title = "三只小猪"
-        content = """从前，有三只小猪兄弟，他们长大了，要离开妈妈独立生活。
-
-猪妈妈说："孩子们，你们要盖结实的房子，才能抵挡大灰狼。"
-
-老大很懒，用稻草盖了一座房子，很快就盖好了。老二也不太勤快，用木头盖了一座房子。只有老三很认真，用砖头一块一块地盖房子，花了很长时间。
-
-有一天，大灰狼来了。他先来到老大的稻草房子前，用力一吹，房子就倒了。老大赶紧逃到老二家。
-
-大灰狼又来到老二的木头房子前，用力一撞，房子也倒了。两只小猪赶紧逃到老三家。
-
-大灰狼来到老三的砖头房子前，又吹又撞，房子纹丝不动。大灰狼气坏了，决定从烟囱爬进去。
-
-聪明的老三在壁炉里烧了一大锅开水。大灰狼从烟囱掉下来，正好掉进开水里，烫得嗷嗷叫着逃走了，再也不敢来了。
-
-三只小猪高兴地唱起歌来。老大和老二也明白了，做事不能偷懒，要认真才能做好。"""
-        return title, content
+        template = get_template_by_title("三只小猪")
+        if template:
+            return template["title"], template["content"]
     
     # 默认童话故事
     main_keyword = keywords[0] if keywords else "主角"
