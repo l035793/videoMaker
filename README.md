@@ -8,10 +8,10 @@ Generate short-form videos end-to-end: story/script → TTS narration → AI ima
 
 - Smart story/script generation: templates, keyword-based, or LLM-generated
 - DashScope (Alibaba Cloud Bailian) integration: DeepSeek / Qwen / Kimi / GLM and more (free tier available)
-- Text-to-speech: Edge TTS (free, high quality)
+- Text-to-speech: Edge TTS (free, high quality), with precise WordBoundary subtitle timestamps
 - Tongyi Wanxiang (Wanx) images: high-quality AI images (preferred, free tier available)
 - Multi-API fallback for images: Wanx / Unsplash / Craiyon / Pollinations (auto switch)
-- Automatic subtitles: generate SRT subtitles
+- Automatic subtitles: SRT subtitles aligned to real speech timestamps when using Edge TTS
 - Video composition: image slideshow + audio + subtitles
 - Performance: batching + parallelism + caching
 - Progress bar
@@ -158,6 +158,13 @@ videoMaker/
 ├── README.md               # English
 └── README.zh-CN.md          # 简体中文
 ```
+
+## Quality Notes
+
+- **Image fit**: `image.image_fit_mode: cover` (default) scales proportionally and center-crops to avoid distortion; use `stretch` to fill the frame.
+- **Chinese subtitles**: `video.subtitle_font` is empty by default — the app auto-detects a system CJK font (PingFang on macOS, Microsoft YaHei on Windows, Noto/WenQuanYi on Linux). Set an absolute font path to override. If no CJK font is found, consider `video.use_ffmpeg_subtitle: true`.
+- **Subtitle timing**: Edge TTS produces per-sentence WordBoundary timestamps and the subtitle generator uses them when available; otherwise duration is estimated by character count.
+- **Request interval**: `image.request_interval` (default `0`) controls an optional wait before Pollinations requests; the previous hard-coded 1.5s wait is gone.
 
 ## Documentation
 

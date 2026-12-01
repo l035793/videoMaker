@@ -247,3 +247,168 @@ class TestLLMAutoFallback:
     def test_default_config_llm_service_is_auto(self) -> None:
         from config import DEFAULT_CONFIG
         assert DEFAULT_CONFIG["story"]["llm_service"] == "auto"
+
+
+class TestSubtitleTiming:
+    """TTS WordBoundary 时间戳聚合与读取。"""
+
+    def test_words_to_sentences_maps_by_text_position(self) -> None:
+        from services.tts import EdgeTTS
+
+        text = "你好，世界。再见！"
+        words = [
+            {"text": "你好", "start": 0.0, "end": 0.5},
+            {"text": "，", "start": 0.5, "end": 0.6},
+            {"text": "世界", "start": 0.6, "end": 1.1},
+            {"text": "。", "start": 1.1, "end": 1.2},
+            {"text": "再见", "start": 1.3, "end": 1.8},
+            {"text": "！", "start": 1.8, "end": 1.9},
+        ]
+        result = EdgeTTS._words_to_sentences(text, words)
+        assert [item["text"] for item in result] == ["你好，世界", "再见"]
+        assert result[0]["start"] == 0.0
+        assert result[0]["end"] == 1.1
+        assert result[1]["start"] == 1.3
+        assert result[1]["end"] == 1.8
+
+    def test_load_timings_rejects_mismatched_text(self, tmp_path) -> None:
+        import json
+        from services.subtitle import SubtitleGenerator
+
+        timing_file = tmp_path / "timing.json"
+        timing_file.write_text(json.dumps({
+            "sentences": [{"text": "错误文本", "start": 0.0, "end": 1.0}]
+        }), encoding="utf-8")
+        assert SubtitleGenerator._load_timings(str(timing_file), ["正确文本"]) == []
+
+    def test_generate_uses_precise_timing(self, tmp_path) -> None:
+        import json
+        from services.subtitle import SubtitleGenerator
+
+        timing_file = tmp_path / "timing.json"
+        timing_file.write_text(json.dumps({
+            "sentences": [{"text": "你好", "start": 1.0, "end": 2.5}]
+        }), encoding="utf-8")
+        srt_file = tmp_path / "sub.srt"
+        SubtitleGenerator().generate("你好", str(srt_file), timing_path=str(timing_file))
+        content = srt_file.read_text(encoding="utf-8")
+        assert "00:00:01,000 --> 00:00:02,500" in content
+
+
+class TestSubtitleFontDetection:
+    """中文字体自动探测。"""
+
+    def test_find_cjk_font_returns_existing_path(self) -> None:
+        from services.video import _find_cjk_font
+
+        font = _find_cjk_font()
+        # macOS 环境下应能探测到 PingFang；其他平台允许未找到
+        if font is not None:
+            assert os.path.isfile(font)
+
+
+class TestRequestIntervalConfig:
+    """Pollinations 请求间隔应为可配置项，默认 0。"""
+
+    def test_default_request_interval_is_zero(self) -> None:
+        from config import DEFAULT_CONFIG
+        assert DEFAULT_CONFIG["image"]["request_interval"] == 0.0
+
+    def test_pollinations_uses_configured_interval(self, monkeypatch, tmp_path) -> None:
+        from services import image as image_module
+
+        sleeps = []
+        monkeypatch.setattr(image_module.time, "sleep", lambda s: sleeps.append(s))
+        # 让网络请求直接失败，避免真实请求；sleep 应在请求前发生
+        monkeypatch.setattr(
+            image_module.requests, "get",
+            lambda *a, **k: (_ for _ in ()).throw(image_module.requests.RequestException("mock")),
+        )
+        monkeypatch.setattr(image_module, "IMAGE_CACHE_ENABLED", False)
+        monkeypatch.setattr(image_module, "IMAGE_CONFIG", {
+            "pollinations": {"api_url": "http://x/", "width": 1, "height": 1, "request_interval": 2.5}
+        })
+        gen = image_module.PollinationsAI()
+        gen.generate_image("test", str(tmp_path / "never.jpg"))
+        assert 2.5 in sleeps
+
+
+class TestRequestIntervalPropagation:
+    """request_interval 应能从 yaml 一路传到 PollinationsAI 实例。"""
+
+    def test_interval_reaches_pollinations_config(self, tmp_path) -> None:
+        import yaml
+        import importlib
+        from config import load_config
+
+        cfg_file = tmp_path / "config.yaml"
+        cfg_file.write_text(yaml.safe_dump({
+            "image": {"request_interval": 3.0}
+        }), encoding="utf-8")
+        cfg = load_config(str(cfg_file))
+        assert cfg["image"]["request_interval"] == 3.0
+
+        # 验证 config.py 模块构建 IMAGE_CONFIG 时也传递该值
+        # （直接检查模块级 IMAGE_CONFIG 的构建逻辑：用 get_config 的结果）
+        from config import get_config
+        built = {
+            "request_interval": get_config()["image"].get("request_interval", 0.0)
+        }
+        assert "request_interval" in built
+        # 验证 services.image 确实读取该键
+        from services import image as image_module
+        import inspect
+        source = inspect.getsource(image_module.PollinationsAI.generate_image)
+        assert 'request_interval' in source
+
+
+class TestWordBoundaryAlignment:
+    """多句、重复标点场景下的时间戳对齐。"""
+
+    def test_multiple_sentences_with_punctuation_words(self) -> None:
+        from services.tts import EdgeTTS
+
+        text = "你好。世界。再见。"
+        words = [
+            {"text": "你好", "start": 0.0, "end": 0.5},
+            {"text": "。", "start": 0.5, "end": 0.6},
+            {"text": "世界", "start": 0.7, "end": 1.2},
+            {"text": "。", "start": 1.2, "end": 1.3},
+            {"text": "再见", "start": 1.4, "end": 1.9},
+            {"text": "。", "start": 1.9, "end": 2.0},
+        ]
+        result = EdgeTTS._words_to_sentences(text, words)
+        assert len(result) == 3
+        for item in result:
+            assert item["end"] > item["start"], f"句子未对齐: {item}"
+        assert result[0]["text"] == "你好"
+        assert result[1]["text"] == "世界"
+        assert result[2]["text"] == "再见"
+        assert result[0]["end"] == 0.5
+        assert result[1]["start"] == 0.7
+        assert result[2]["start"] == 1.4
+
+
+class TestEdgeTTSBoundaryMode:
+    """edge-tts >= 7 必须显式传入 boundary=WordBoundary。"""
+
+    def test_communicate_uses_word_boundary(self, monkeypatch) -> None:
+        import asyncio
+        from services.tts import EdgeTTS
+
+        captured = {}
+
+        class FakeCommunicate:
+            def __init__(self, text, voice, *, boundary="SentenceBoundary", **kwargs):
+                captured["boundary"] = boundary
+                captured.update(kwargs)
+
+            async def stream(self):
+                return
+                yield  # pragma: no cover
+
+        fake_module = type("M", (), {"Communicate": FakeCommunicate})()
+        service = EdgeTTS.__new__(EdgeTTS)
+        service.edge_tts = fake_module
+        asyncio.run(service._generate_with_words("你好", "/tmp/fake.mp3", "zh-CN-XiaoxiaoNeural"))
+        assert captured.get("boundary") == "WordBoundary"

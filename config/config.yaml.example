@@ -46,6 +46,7 @@ image:
   height: 1920
   cache_enabled: true
   parallel_workers: 3
+  request_interval: 0  # Pollinations 每次请求前的等待秒数；默认 0 不等待，被限制时可设为 1.5
   # multi 模式会依次尝试: 通义万相 -> Unsplash -> Craiyon -> Pollinations -> 文字封面
   # 通义万相使用与 LLM 相同的 qwen_api_key，有免费额度，推荐首选
 
@@ -59,7 +60,7 @@ video:
   preset: faster  # ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow
   threads: 4
   use_ffmpeg_subtitle: false  # 是否使用 ffmpeg 烧录字幕（需要安装 ffmpeg）
-  subtitle_font: Arial  # 字幕字体（需系统支持中文，如 Microsoft YaHei / PingFang / Noto Sans CJK）
+  subtitle_font: ""  # 字幕字体文件路径；留空=自动探测系统中文字体（推荐）
   subtitle_font_size: 48  # 字幕字号
   image_fit_mode: cover  # 图片适配: cover（等比缩放后居中裁剪，避免变形）或 stretch（拉伸填满）
 

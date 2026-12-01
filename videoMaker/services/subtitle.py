@@ -4,7 +4,8 @@
 
 import re
 import os
-from typing import Optional
+import json
+from typing import Optional, Dict, List
 from logger import setup_logger
 from exceptions import SubtitleGenerationError, ValidationError
 from constants import SUBTITLE_CHARS_PER_SECOND
@@ -21,6 +22,7 @@ class SubtitleGenerator:
         output_path: str,
         audio_duration: Optional[float] = None,
         audio_path: Optional[str] = None,
+        timing_path: Optional[str] = None,
     ) -> str:
         """
         生成 SRT 字幕
@@ -30,7 +32,8 @@ class SubtitleGenerator:
             output_path: 输出文件路径
             audio_duration: 音频时长（秒），None则自动估算
             audio_path: 音频文件路径（可选，用于自动读取时长）
-            
+            timing_path: TTS 逐句时间戳 JSON（可选，优先使用精确时间）
+
         Returns:
             生成的字幕文件路径
             
@@ -53,6 +56,24 @@ class SubtitleGenerator:
             if not sentences:
                 raise ValidationError("没有有效的句子可生成字幕")
             
+            # 优先使用 TTS 提供的逐句精确时间戳（需与当前分句文本一致）
+            timings = self._load_timings(timing_path, sentences) if timing_path else []
+            if timings:
+                logger.info(f"✅ 使用 TTS 精确时间戳生成 {len(timings)} 条字幕")
+                srt_content = []
+                for i, item in enumerate(timings, 1):
+                    srt_content.extend([
+                        str(i),
+                        f"{self._format_time(item['start'])} --> {self._format_time(item['end'])}",
+                        item["text"],
+                        "",
+                    ])
+                os.makedirs(os.path.dirname(output_path), exist_ok=True)
+                with open(output_path, 'w', encoding='utf-8') as f:
+                    f.write("\n".join(srt_content))
+                logger.info(f"✅ 字幕生成成功: {output_path} ({len(timings)} 条)")
+                return output_path
+
             if audio_duration is None and audio_path and os.path.exists(audio_path):
                 try:
                     try:
@@ -107,6 +128,37 @@ class SubtitleGenerator:
             logger.error(f"❌ 字幕生成失败: {e}")
             raise SubtitleGenerationError(f"字幕生成失败: {e}")
     
+    @staticmethod
+    def _load_timings(timing_path: str, sentences: List[str]) -> List[Dict]:
+        """
+        读取并校验 TTS 时间戳文件。
+
+        Args:
+            timing_path: JSON 文件路径，内容形如 {"sentences": [{"text","start","end"}]}
+            sentences: 当前按标点切分的句子列表
+
+        Returns:
+            校验通过的时间列表；不匹配或文件异常时返回空列表（调用方回退估算）
+        """
+        try:
+            if not os.path.exists(timing_path):
+                return []
+            with open(timing_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            items = data.get("sentences", [])
+            if not isinstance(items, list) or len(items) != len(sentences):
+                return []
+            for item, sentence in zip(items, sentences):
+                if item.get("text") != sentence:
+                    return []
+                start, end = float(item["start"]), float(item["end"])
+                if start < 0 or end <= start:
+                    return []
+            return items
+        except (OSError, ValueError, TypeError, KeyError) as e:
+            logger.warning(f"⚠️  读取 TTS 时间戳失败，使用估算时长: {e}")
+            return []
+
     @staticmethod
     def allocate_durations(sentences: list, total_duration: float) -> list:
         """

@@ -14,6 +14,29 @@ from constants import VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS
 logger = setup_logger()
 
 
+def _find_cjk_font() -> Optional[str]:
+    """
+    跨平台探测可渲染中文的字体文件路径（MoviePy TextClip 需要真实字体文件）。
+
+    Returns:
+        字体文件绝对路径，未找到返回 None
+    """
+    candidates = [
+        "/System/Library/Fonts/PingFang.ttc",       # macOS
+        "/System/Library/Fonts/STHeiti Light.ttc",  # macOS 备选
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",  # macOS 备选2
+        "C:/Windows/Fonts/msyh.ttc",                # Windows 微软雅黑
+        "C:/Windows/Fonts/simhei.ttf",              # Windows 黑体
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",  # Linux 文泉驿
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",  # Linux Noto
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 class VideoComposer:
     """视频合成器"""
     
@@ -172,11 +195,18 @@ class VideoComposer:
         try:
             subtitles = self._parse_srt(subtitle_path)
             subtitle_clips = []
-            
+
+            # 解析字幕字体：优先使用配置路径，否则自动探测中文字体
+            configured_font = self.config.get("subtitle_font", "")
+            font = configured_font if configured_font and os.path.isfile(configured_font) else _find_cjk_font()
+            if font is None:
+                logger.warning("⚠️ 未找到中文字体，字幕可能无法正确显示中文，尝试系统默认字体")
+                font = configured_font or None  # None → MoviePy 使用默认字体
+
             for sub in subtitles:
                 txt_clip = TextClip(
                     text=sub['text'],
-                    font=self.config.get("subtitle_font", "Arial"),
+                    font=font,
                     font_size=self.config.get("subtitle_font_size", 48),
                     color='white',
                     stroke_color='black',

@@ -32,7 +32,9 @@ DEFAULT_CONFIG = {
         "width": IMAGE_WIDTH,
         "height": IMAGE_HEIGHT,
         "cache_enabled": True,
-        "parallel_workers": DEFAULT_PARALLEL_WORKERS
+        "parallel_workers": DEFAULT_PARALLEL_WORKERS,
+        # Pollinations 请求间隔（秒）。默认 0 不做固定等待；被限时可设置 1.5 之类值
+        "request_interval": 0.0
     },
     "video": {
         "width": VIDEO_WIDTH,
@@ -43,7 +45,8 @@ DEFAULT_CONFIG = {
         "preset": "faster",
         "threads": 4,
         "use_ffmpeg_subtitle": False,
-        "subtitle_font": "Arial",
+        # 留空表示自动探测系统中文字体；也可显式指定字体文件路径
+        "subtitle_font": "",
         "subtitle_font_size": 48,
         # 图片适配模式: cover（等比缩放后居中裁剪，默认，避免变形）或 stretch（拉伸填满）
         "image_fit_mode": "cover"
@@ -150,7 +153,8 @@ IMAGE_CONFIG = {
     "pollinations": {
         "api_url": _config["image"]["api_url"],
         "width": _config["image"]["width"],
-        "height": _config["image"]["height"]
+        "height": _config["image"]["height"],
+        "request_interval": _config["image"].get("request_interval", 0.0),
     }
 }
 IMAGE_PARALLEL_WORKERS = _config["image"].get("parallel_workers", DEFAULT_PARALLEL_WORKERS)

@@ -8,10 +8,10 @@
 
 - 🎯 **智能文案生成** - 支持预设模板、关键字自定义、大模型生成
 - 🤖 **阿里云百炼集成** - 支持 DeepSeek、通义千问、Kimi、GLM 等多种模型（有免费额度）
-- 🎙️ **文字转语音** - Edge TTS 免费高质量语音
+- 🎙️ **文字转语音** - Edge TTS 免费高质量语音，支持 WordBoundary 精确字幕时间戳
 - 🎨 **通义万相图片** - AI 生成高质量图片（首选，有免费额度）
 - 🔄 **多 API 降级** - 通义万相 / Unsplash / Craiyon / Pollinations 自动切换
-- 📝 **自动字幕** - 智能生成 SRT 字幕
+- 📝 **自动字幕** - 智能生成 SRT 字幕；Edge TTS 模式下按真实语音时间戳对齐
 - 🎬 **视频合成** - 图片轮播 + 音频 + 字幕
 - 🚀 **性能优化** - 批量提交 + 并行处理 + 智能缓存
 - 📊 **进度显示** - 实时进度条
@@ -176,13 +176,14 @@ image:
   service: multi  # 自动降级：通义万相 → Unsplash → Craiyon → Pollinations
   parallel_workers: 3  # 并发数
   cache_enabled: true  # 启用缓存
+  request_interval: 0  # Pollinations 请求前等待秒数（默认 0 不等待；被限制时可设为 1.5）
 
 # 视频配置
 video:
   preset: faster  # 编码速度
   threads: 4  # 线程数
   use_ffmpeg_subtitle: false  # 是否用 ffmpeg 烧录字幕（需安装 ffmpeg）
-  subtitle_font: Arial  # 字幕字体，需系统支持中文（如 Microsoft YaHei / PingFang / Noto Sans CJK）
+  subtitle_font: ""  # 字幕字体文件路径，留空自动探测系统中文字体（推荐）
   subtitle_font_size: 48  # 字幕字号
   image_fit_mode: cover  # cover=等比缩放后居中裁剪（避免变形，默认）；stretch=拉伸填满
 ```
@@ -190,9 +191,10 @@ video:
 ### 图片与字幕质量说明
 
 - **图片不变形**：`image_fit_mode: cover` 会将图片等比缩放后居中裁剪到目标尺寸，避免拉伸变形；如需填满画面可选择 `stretch`。
-- **中文字幕字体**：默认 `Arial` 在部分系统可能无法渲染中文，出现方块时请改为系统中文字体（Windows 用 `Microsoft YaHei`，macOS 用 `PingFang`，Linux 用 `Noto Sans CJK`），或改用 `use_ffmpeg_subtitle: true` 走 ffmpeg 烧录。
+- **中文字幕字体**：默认自动探测系统中文字体（macOS PingFang、Windows 微软雅黑、Linux Noto/文泉驿），无需手动配置；如需指定，把 `subtitle_font` 设为字体文件绝对路径。若系统无中文字体，可改用 `use_ffmpeg_subtitle: true` 走 ffmpeg 烧录。
 - **缓存隔离**：各图片 API 使用独立缓存键，且缓存图片会先校验有效性，损坏或错误的缓存会被自动清除。
-- **字幕时长**：按句子字数比例分配时长，长句显示更久，更贴近语音节奏。
+- **字幕时长**：按句子字数比例分配时长，长句显示更久；若使用 Edge TTS 的精确时间戳，则按真实语音停顿对齐。
+- **请求间隔**：Pollinations 默认不再固定等待 1.5 秒；如需限流，配置 `image.request_interval`。
 
 ## 性能对比
 
@@ -414,7 +416,7 @@ MIT License
 - 🔄 自动降级机制（API 失败自动切换）
 - 🛡️ Pollinations 超限检测（智能识别超限图片）
 - 💾 优化缓存策略（基于故事标题+关键词）
-- ⏱️ 添加请求间隔（1.5秒，避免限制）
+- ⏱️ 请求间隔改为可配置（`image.request_interval`，默认 0 不等待）
 - 📊 增强日志记录（详细记录每个 API 状态）
 
 #### 性能优化

@@ -395,10 +395,12 @@ class PollinationsAI(ImageGeneratorBase):
         }
         
         logger.info(f"开始生成图片: {prompt[:50]}...")
-        
-        # 添加请求间隔，避免频繁请求导致限制
-        time.sleep(1.5)  # 每次请求前等待1.5秒
-        
+
+        # 可选请求间隔：默认 0，不再无条件固定等待 1.5 秒
+        request_interval = float(self.config.get("request_interval", 0.0) or 0.0)
+        if request_interval > 0:
+            time.sleep(request_interval)
+
         for attempt in range(max_retries):
             try:
                 response = requests.get(url, params=params, timeout=30)

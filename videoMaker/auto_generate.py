@@ -121,16 +121,19 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
             
             pbar.update(1)
             
-            # 步骤2: 生成语音
+            # 步骤2: 生成语音（支持精确时间戳）
+            timing_path = paths['audio'] + ".timing.json"
             if resume_status.get("audio"):
                 print("\n【步骤 2/5】跳过语音生成（已存在）...")
             else:
                 print("\n【步骤 2/5】生成语音...")
                 tts_service = get_tts_service()
                 with tqdm(total=1, desc="语音生成", leave=False) as sub_pbar:
-                    tts_service.text_to_speech(story['content'], paths['audio'], voice)
+                    produced = tts_service.generate_with_timestamps(story['content'], paths['audio'], voice)
+                    if produced:
+                        timing_path = produced
                     sub_pbar.update(1)
-            
+
             pbar.update(1)
             
             # 步骤3: 并行生成图片
@@ -183,6 +186,7 @@ def generate_video(story_type: Optional[str] = None, voice: str = "女声-温柔
                         story['content'],
                         paths['subtitle'],
                         audio_path=paths['audio'] if os.path.exists(paths['audio']) else None,
+                        timing_path=timing_path if os.path.exists(timing_path) else None,
                     )
                     sub_pbar.update(1)
             
